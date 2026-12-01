@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     s3_secret_key: str = "analista-secret"
     s3_bucket: str = "cvm-documents"
 
+    # CVM open data portal and collection settings.
+    cvm_base_url: str = "https://dados.cvm.gov.br/dados/CIA_ABERTA"
+    cvm_http_timeout_seconds: float = 120.0
+    # First year collected when /ingest is called without years (up to the current year).
+    collect_first_year: int = 2024
+    # Per worker process: keeps us a polite client of CVM's document server.
+    cvm_download_rate_limit: str = "30/m"
+
     gemini_api_key: str | None = None
 
     sentry_dsn: str | None = None

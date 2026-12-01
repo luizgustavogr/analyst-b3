@@ -27,5 +27,8 @@ CMD ["bash"]
 FROM base AS runtime
 RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
+# Unprivileged user: a compromised process can't change the image or the system.
+RUN useradd --create-home --uid 1000 app
+USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

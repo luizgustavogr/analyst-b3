@@ -13,12 +13,14 @@ dependencies = [
     "pgvector>=0.3",
     "sentry-sdk>=2.18",  # FastAPI integration is enabled automatically when FastAPI is installed
     "structlog>=24.4",
+    "celery>=5.4",
+    "boto3>=1.35",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.28",
     "ruff>=0.8",
 ]
 
