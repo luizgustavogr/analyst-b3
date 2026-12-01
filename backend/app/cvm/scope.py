@@ -4,13 +4,28 @@ Kept in code (not in the database) because changing the scope is a product
 decision that should go through review, like any other change.
 """
 
-# CVM code -> B3 tickers. CVM's registry has no tickers, so they live here.
-COMPANIES: dict[str, list[str]] = {
-    "9512": ["PETR3", "PETR4"],  # Petrobras
-    "4170": ["VALE3"],  # Vale
-    "19348": ["ITUB3", "ITUB4"],  # Itaú Unibanco
-    "5410": ["WEGE3"],  # WEG
-    "23264": ["ABEV3"],  # Ambev
+from dataclasses import dataclass
+
+from app.db.models import StatementLayout
+
+
+@dataclass(frozen=True)
+class ScopedCompany:
+    # CVM's registry has no tickers, so they live here.
+    tickers: list[str]
+    # Which chart of accounts the company files with. Banks use a different one:
+    # the same account code can mean different things (e.g. 2.03 is equity for an
+    # industrial company and financial liabilities for a bank). Declared, not
+    # guessed, so adding a company makes this a conscious choice.
+    layout: StatementLayout
+
+
+COMPANIES: dict[str, ScopedCompany] = {
+    "9512": ScopedCompany(["PETR3", "PETR4"], StatementLayout.INDUSTRIAL),  # Petrobras
+    "4170": ScopedCompany(["VALE3"], StatementLayout.INDUSTRIAL),  # Vale
+    "19348": ScopedCompany(["ITUB3", "ITUB4"], StatementLayout.BANK),  # Itaú Unibanco
+    "5410": ScopedCompany(["WEGE3"], StatementLayout.INDUSTRIAL),  # WEG
+    "23264": ScopedCompany(["ABEV3"], StatementLayout.INDUSTRIAL),  # Ambev
 }
 
 # IPE filings worth reading, as (category, type). None = any type.

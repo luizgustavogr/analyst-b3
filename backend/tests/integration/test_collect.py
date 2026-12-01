@@ -20,6 +20,7 @@ from app.db.models import (
     FinancialStatement,
     IngestionJob,
     JobStatus,
+    StatementLayout,
 )
 from app.workers import collect
 from tests.integration.conftest import FakeCvm, FakeStorage, latin1_zip
@@ -106,6 +107,11 @@ def test_company_sync_is_idempotent_and_refreshes_data(db: Session, cvm: FakeCvm
     assert petrobras.name == "PETROBRAS (renamed)"
     assert petrobras.cnpj == "33000167000101"
     assert petrobras.tickers == ["PETR3", "PETR4"]
+    itau = db.scalars(select(Company).where(Company.cvm_code == "19348")).one()
+    assert (petrobras.statement_layout, itau.statement_layout) == (
+        StatementLayout.INDUSTRIAL,
+        StatementLayout.BANK,
+    )
 
 
 # ---------------------------------------------------------------- filings
