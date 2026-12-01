@@ -8,7 +8,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -228,10 +228,55 @@ def test_identical_file_is_stored_once_and_marked_duplicate(
 
     original, copy = document(db, "10"), document(db, "11")
     assert copy.status == DocumentStatus.DUPLICATE
+    assert copy.duplicate_of_id == original.id
     assert copy.storage_key == original.storage_key
     assert copy.content_hash is None
-    assert f"document {original.id}" in copy.error
+    assert copy.error is None  # a duplicate is not an error
     assert len(storage.objects) == 1
+
+
+# ---------------------------------------------------------------- searchable_documents
+
+
+def searchable(db: Session) -> list[str]:
+    db.expire_all()
+    return sorted(db.scalars(text("SELECT source_id FROM searchable_documents")).all())
+
+
+def _download_all(db: Session, cvm: FakeCvm, files: dict[str, bytes]) -> None:
+    for source_id, content in files.items():
+        cvm.responses[document(db, source_id).source_url] = content
+        collect.download_document(document(db, source_id).id)
+
+
+def test_latest_version_that_is_a_duplicate_keeps_the_original_searchable(
+    db: Session, cvm: FakeCvm, storage: FakeStorage
+):
+    # The real Petrobras 1T26 case: v2 re-filed with the very same file as v1.
+    _register(db, cvm, ipe_row(10, version=1), ipe_row(11, version=2))
+    _download_all(db, cvm, {"10": b"%PDF-1.6 same", "11": b"%PDF-1.6 same"})
+
+    assert document(db, "10").is_latest is False
+    assert searchable(db) == ["10"]  # v1 holds the content of the latest version
+
+
+def test_corrected_refiling_replaces_the_old_version(
+    db: Session, cvm: FakeCvm, storage: FakeStorage
+):
+    _register(db, cvm, ipe_row(10, version=1), ipe_row(11, version=2))
+    _download_all(db, cvm, {"10": b"%PDF-1.6 old", "11": b"%PDF-1.6 corrected"})
+
+    assert searchable(db) == ["11"]
+
+
+def test_old_version_duplicated_by_nothing_current_stays_hidden(
+    db: Session, cvm: FakeCvm, storage: FakeStorage
+):
+    # v1 and v2 identical, then a corrected v3: neither v1 nor its copy is current.
+    _register(db, cvm, ipe_row(10, version=1), ipe_row(11, version=2), ipe_row(12, version=3))
+    _download_all(db, cvm, {"10": b"%PDF-1.6 a", "11": b"%PDF-1.6 a", "12": b"%PDF-1.6 b"})
+
+    assert searchable(db) == ["12"]
 
 
 def test_non_pdf_answer_fails_without_storing(db: Session, cvm: FakeCvm, storage: FakeStorage):
