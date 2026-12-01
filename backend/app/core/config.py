@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://analista:analista@localhost:5432/analista_b3"
     rabbitmq_url: str = "amqp://analista:analista@localhost:5672//"
 
+    s3_endpoint_url: str = "http://localhost:8333"
+    s3_access_key: str = "analista"
+    s3_secret_key: str = "analista-secret"
+    s3_bucket: str = "cvm-documents"
+
     gemini_api_key: str | None = None
 
     sentry_dsn: str | None = None

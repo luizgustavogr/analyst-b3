@@ -35,6 +35,25 @@ services:
       timeout: 10s
       retries: 10
 
+  # S3-compatible object storage for the downloaded PDFs. The app only talks
+  # to the S3 API, so this can be swapped for AWS S3 or any other S3 server.
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    # Writes the S3 credentials file from the env vars, then starts the server.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+        "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json &&
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    ports:
+      - "8333:8333" # S3 API
+    volumes:
+      - seaweedfs_data:/data
+
   # Runs the migrations ONCE and exits. The API only starts after it
   # finishes successfully, so when the API is scaled to several replicas,
   # they don't race each other to migrate the database.
@@ -54,6 +73,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://seaweedfs:8333
     ports:
       - "8000:8000"
     depends_on:
@@ -65,3 +85,4 @@ services:
 volumes:
   postgres_data:
   rabbitmq_data:
+  seaweedfs_data:

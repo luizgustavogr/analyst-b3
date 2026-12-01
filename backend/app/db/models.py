@@ -1,0 +1,231 @@
+"""Database models.
+
+Data from CVM is split in two paths:
+- Numbers (structured DFP/ITR filings) -> financial_statements, queried with SQL,
+  so the LLM never has to "read" a number out of a PDF.
+- Text (PDF filings) -> documents -> chunks, searched by the RAG
+  (semantic search on `embedding` + keyword search on `search_tsv`).
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Computed,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+# Output size of intfloat/multilingual-e5-base. Changing the model means
+# changing this value and re-embedding every chunk.
+EMBEDDING_DIM = 768
+
+
+class DocumentStatus(StrEnum):
+    """Pipeline stage a document has reached. Each worker moves it one step forward."""
+
+    PENDING = "pending"
+    DOWNLOADED = "downloaded"
+    PARSED = "parsed"
+    EMBEDDED = "embedded"
+    FAILED = "failed"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+def _str_enum(enum_cls: type[StrEnum], name: str) -> Enum:
+    """Stores the enum as VARCHAR + CHECK constraint (easier to migrate than a native PG enum)."""
+    return Enum(
+        enum_cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=20,
+        values_callable=lambda members: [m.value for m in members],
+    )
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Company(TimestampMixin, Base):
+    __tablename__ = "companies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cvm_code: Mapped[str] = mapped_column(String(10), unique=True)
+    cnpj: Mapped[str] = mapped_column(String(14), unique=True)  # digits only
+    name: Mapped[str] = mapped_column(String(200))
+    sector: Mapped[str | None] = mapped_column(String(200))
+    tickers: Mapped[list[str]] = mapped_column(ARRAY(String(12)), server_default="{}")
+
+    documents: Mapped[list["Document"]] = relationship(back_populates="company")
+
+
+class Document(TimestampMixin, Base):
+    """A filing downloaded from CVM (release, material fact, ITR/DFP PDF...)."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        # Idempotency at the metadata level: the same CVM filing is registered once.
+        UniqueConstraint("source", "source_id"),
+        Index("ix_documents_company_id_reference_date", "company_id", "reference_date"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(20))  # CVM dataset: "ipe", "itr", "dfp"
+    source_id: Mapped[str] = mapped_column(String(100))  # CVM's own id for the filing
+    doc_type: Mapped[str] = mapped_column(String(100))  # e.g. "Press-release", "Fato Relevante"
+    title: Mapped[str | None] = mapped_column(Text)
+    reference_date: Mapped[date]
+    # CVM lets companies re-file a corrected document; every version is kept
+    # and only the latest one is used to answer questions.
+    version: Mapped[int] = mapped_column(server_default="1")
+    is_latest: Mapped[bool] = mapped_column(server_default=text("true"))
+    source_url: Mapped[str] = mapped_column(Text)
+    # SHA-256 of the file. Idempotency at the content level: identical files are stored once.
+    content_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    storage_key: Mapped[str | None] = mapped_column(Text)  # object key in the S3 bucket
+    status: Mapped[DocumentStatus] = mapped_column(
+        _str_enum(DocumentStatus, "document_status"),
+        server_default=DocumentStatus.PENDING.value,
+        index=True,
+    )
+    error: Mapped[str | None] = mapped_column(Text)
+    page_count: Mapped[int | None]
+
+    company: Mapped[Company] = relationship(back_populates="documents")
+    chunks: Mapped[list["Chunk"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Chunk(Base):
+    """A piece of a document's text, the unit the RAG retrieves and cites."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        # Idempotency when a document is re-processed.
+        UniqueConstraint("document_id", "chunk_index"),
+        # Approximate nearest-neighbor index for semantic search (cosine distance).
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        # Full-text index for keyword search ("EBITDA", "PETR4", "dívida líquida").
+        Index("ix_chunks_search_tsv", "search_tsv", postgresql_using="gin"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    chunk_index: Mapped[int]
+    content: Mapped[str] = mapped_column(Text)
+    page_start: Mapped[int]
+    page_end: Mapped[int]
+    token_count: Mapped[int | None]
+    # Filled by the embedding stage; NULL until then.
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIM))
+    embedding_model: Mapped[str | None] = mapped_column(String(100))
+    # Generated by Postgres from `content`; never written by the app.
+    search_tsv: Mapped[Any] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('portuguese', content)", persisted=True)
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class FinancialStatement(Base):
+    """One account line of a structured DFP/ITR statement (long format: one row per account).
+
+    Key metrics (revenue, net income, net debt...) will be exposed as SQL views on top of
+    this table once real CVM data is loaded, since account codes differ between
+    industrial companies and banks.
+    """
+
+    __tablename__ = "financial_statements"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "report_type",
+            "statement",
+            "consolidated",
+            "reference_date",
+            "version",
+            "account_code",
+            "period_start",
+            "period_end",
+            name="uq_financial_statements_row",
+            # period_start is NULL for balance sheet lines; NULLs must still collide.
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("ix_financial_statements_lookup", "company_id", "account_code", "period_end"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"))
+    report_type: Mapped[str] = mapped_column(String(3))  # "DFP" (annual) or "ITR" (quarterly)
+    # CVM statement code: BPA, BPP, DRE, DRA, DFC_MD, DFC_MI, DVA, DMPL
+    statement: Mapped[str] = mapped_column(String(10))
+    consolidated: Mapped[bool]
+    reference_date: Mapped[date]
+    version: Mapped[int] = mapped_column(server_default="1")
+    is_latest: Mapped[bool] = mapped_column(server_default=text("true"))
+    period_start: Mapped[date | None]  # NULL for balance sheet (a point in time)
+    period_end: Mapped[date]
+    account_code: Mapped[str] = mapped_column(String(30))  # e.g. "3.01" (revenue)
+    account_name: Mapped[str] = mapped_column(Text)
+    # Always in currency units: CVM reports some companies in thousands, scaled on load.
+    value: Mapped[Decimal] = mapped_column(Numeric(24, 2))
+    currency: Mapped[str] = mapped_column(String(3), server_default="BRL")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class IngestionJob(Base):
+    """Tracks every job sent to the queue, so GET /jobs/{id} can report its progress."""
+
+    __tablename__ = "ingestion_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    job_type: Mapped[str] = mapped_column(String(50), index=True)
+    status: Mapped[JobStatus] = mapped_column(
+        _str_enum(JobStatus, "job_status"), server_default=JobStatus.QUEUED.value, index=True
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
