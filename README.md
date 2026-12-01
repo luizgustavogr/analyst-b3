@@ -67,6 +67,23 @@ Every step can be repeated safely: nothing is duplicated. Queues: `collect` (job
 (PDFs, rate limited). A task that keeps failing ends up in `<queue>.dead`, visible in the
 RabbitMQ UI.
 
+### Financial metrics
+
+Never query `financial_statements` by account code directly: banks use a different chart of
+accounts (net income is `3.11` for industrial companies and `3.09` for banks; `2.03` is equity for
+one and financial liabilities for the other). Use the `company_metrics` view, which maps each
+metric to the right accounts for each company's layout (declared in `app/cvm/scope.py`):
+
+```sql
+SELECT ticker, metric, months, value, source_report_types
+  FROM company_metrics
+ WHERE metric = 'lucro_liquido_controladores' AND period_end = '2025-12-31' AND consolidated;
+```
+
+The `metrics` table lists what exists and what each metric means. When a period appears in
+several filings, the most recent one wins (it carries restatements); a metric missing any of its
+accounts is not returned. `months` is 3 for a quarter, 6/9 for year to date, 12 for a year.
+
 ### Reprocessing failures
 
 Documents (the business view):

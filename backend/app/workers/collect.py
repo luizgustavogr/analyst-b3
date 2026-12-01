@@ -97,7 +97,8 @@ def sync_companies(db: Session, client: cvm.CvmClient) -> dict[str, int]:
             "cnpj": company.cnpj,
             "name": company.name,
             "sector": company.sector,
-            "tickers": COMPANIES[company.cvm_code],
+            "tickers": COMPANIES[company.cvm_code].tickers,
+            "statement_layout": COMPANIES[company.cvm_code].layout,
         }
         db.execute(
             insert(Company)

@@ -22,6 +22,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -49,6 +50,13 @@ class DocumentStatus(StrEnum):
     # Same file (same SHA-256) as another document: not stored or processed again.
     # `duplicate_of_id` points to the original, `storage_key` to the original's object.
     DUPLICATE = "duplicate"
+
+
+class StatementLayout(StrEnum):
+    """Chart of accounts a company files its statements with."""
+
+    INDUSTRIAL = "industrial"  # commercial, industrial and service companies
+    BANK = "bank"  # financial institutions
 
 
 class JobStatus(StrEnum):
@@ -86,6 +94,10 @@ class Company(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     sector: Mapped[str | None] = mapped_column(String(200))
     tickers: Mapped[list[str]] = mapped_column(ARRAY(String(12)), server_default="{}")
+    statement_layout: Mapped[StatementLayout] = mapped_column(
+        _str_enum(StatementLayout, "statement_layout"),
+        server_default=StatementLayout.INDUSTRIAL.value,
+    )
 
     documents: Mapped[list["Document"]] = relationship(back_populates="company")
 
@@ -242,3 +254,39 @@ class IngestionJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Metric(Base):
+    """Catalog of financial metrics: what can be asked and what each one means.
+
+    Values come from the `company_metrics` view (migration 0005), which reads
+    financial_statements through `account_mappings`.
+    """
+
+    __tablename__ = "metrics"
+
+    name: Mapped[str] = mapped_column(String(50), primary_key=True)  # e.g. "lucro_liquido"
+    description: Mapped[str] = mapped_column(Text)
+    # "flow" covers a period (income statement); "stock" is a point in time (balance sheet).
+    kind: Mapped[str] = mapped_column(String(10))
+
+
+class AccountMapping(Base):
+    """Which accounts make up a metric, per chart of accounts.
+
+    A metric is the sum of `sign * value` of its accounts, so it can combine
+    several (e.g. net debt = loans - cash). All accounts of a metric must be of
+    the same kind (all flows or all stocks).
+    """
+
+    __tablename__ = "account_mappings"
+
+    metric: Mapped[str] = mapped_column(
+        ForeignKey("metrics.name", ondelete="CASCADE"), primary_key=True
+    )
+    layout: Mapped[StatementLayout] = mapped_column(
+        _str_enum(StatementLayout, "account_mapping_layout"), primary_key=True
+    )
+    statement: Mapped[str] = mapped_column(String(10), primary_key=True)  # e.g. "DRE", "BPP"
+    account_code: Mapped[str] = mapped_column(String(30), primary_key=True)
+    sign: Mapped[int] = mapped_column(SmallInteger, server_default="1")
