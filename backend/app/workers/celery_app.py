@@ -4,7 +4,8 @@ One queue per kind of work, so each is scaled and reprocessed on its own:
 - collect: short orchestration jobs (one per /ingest call or daily run);
 - download: one task per PDF, rate limited. Kept apart so a backlog of
   hundreds of downloads never delays a new job;
-- parse and embed come in later sprints.
+- parse: one task per stored PDF (CPU-bound), PDF -> chunks;
+- embed comes in a later sprint.
 
 Every queue has a dead letter queue (<name>.dead): a task that fails for good
 is moved there by RabbitMQ instead of disappearing, so it can be inspected
@@ -23,7 +24,7 @@ from app.core.sentry import init_sentry
 settings = get_settings()
 log = get_logger(__name__)
 
-STAGES = ("collect", "download")
+STAGES = ("collect", "download", "parse")
 
 DEAD_LETTER_EXCHANGE = Exchange("dead_letter", type="direct")
 
@@ -44,7 +45,11 @@ def _dead_letter_queue(name: str) -> Queue:
     return Queue(f"{name}.dead", DEAD_LETTER_EXCHANGE, routing_key=f"{name}.dead")
 
 
-celery_app = Celery("analista_b3", broker=settings.rabbitmq_url, include=["app.workers.collect"])
+celery_app = Celery(
+    "analista_b3",
+    broker=settings.rabbitmq_url,
+    include=["app.workers.collect", "app.workers.parse"],
+)
 
 celery_app.conf.update(
     task_queues=[_stage_queue(stage) for stage in STAGES],
@@ -52,6 +57,7 @@ celery_app.conf.update(
     task_routes={
         "collect.download_document": {"queue": "download"},
         "collect.*": {"queue": "collect"},
+        "parse.*": {"queue": "parse"},
     },
     task_default_queue="collect",
     # Acknowledge only after the task finishes: if the worker dies mid-task, the

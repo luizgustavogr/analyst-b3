@@ -33,7 +33,7 @@ from app.core.logging import get_logger
 from app.cvm import client as cvm
 from app.cvm.ipe import latest_flags, parse_ipe
 from app.cvm.registry import parse_registry
-from app.cvm.scope import COMPANIES, REPORT_TYPES, STATEMENTS
+from app.cvm.scope import COMPANIES, PARSED_DOC_TYPES, REPORT_TYPES, STATEMENTS
 from app.cvm.statements import member_name, parse_statement
 from app.db.models import (
     Company,
@@ -47,6 +47,7 @@ from app.db.session import SessionLocal
 from app.storage.s3 import get_storage
 from app.workers.celery_app import celery_app
 from app.workers.dispatch import start_collection
+from app.workers.parse import enqueue_parse, pending_parse_ids
 
 log = get_logger(__name__)
 settings = get_settings()
@@ -313,11 +314,16 @@ def _collect(years: list[int]) -> dict[str, Any]:
             for report_type in REPORT_TYPES:
                 statement_rows += load_statements(db, client, report_type, year, companies)
         queued = enqueue_pending_downloads(db)
+        # Sweep: stored files never parsed (e.g. a lost message, a worker crash).
+        parses = pending_parse_ids(db)
+        for document_id in parses:
+            enqueue_parse(document_id)
     return {
         "companies": len(companies),
         "filings_in_scope": filings,
         "statement_rows_inserted": statement_rows,
         "downloads_queued": queued,
+        "parses_queued": len(parses),
     }
 
 
@@ -391,7 +397,11 @@ def download_document(self: Task, document_id: int) -> None:
             # find it and mark this one as a duplicate.
             db.rollback()
             raise self.retry(exc=exc, countdown=5) from exc
+        parse_next = doc.doc_type in PARSED_DOC_TYPES
     log_.info("document_downloaded", storage_key=key, size=len(content))
+    if parse_next:
+        # The parse task makes the final call (current version, not a duplicate...).
+        enqueue_parse(document_id)
 
 
 def _fetch(url: str) -> bytes:

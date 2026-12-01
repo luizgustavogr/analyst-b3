@@ -22,6 +22,7 @@ from alembic import command
 from app.core.config import get_settings
 from app.db.session import SessionLocal, engine
 from app.workers import collect
+from app.workers.celery_app import celery_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = "companies, documents, chunks, financial_statements, ingestion_jobs"
@@ -128,4 +129,13 @@ def queued(monkeypatch) -> list[int]:
     """Download tasks that would have been published to RabbitMQ."""
     sent: list[int] = []
     monkeypatch.setattr(collect.download_document, "delay", sent.append)
+    return sent
+
+
+@pytest.fixture(autouse=True)
+def published(monkeypatch) -> list[tuple[str, list]]:
+    """Every task published by name, recorded instead of sent: integration tests use
+    the real RabbitMQ, and a real message would be picked up by the running workers."""
+    sent: list[tuple[str, list]] = []
+    monkeypatch.setattr(celery_app, "send_task", lambda name, args: sent.append((name, args)))
     return sent

@@ -107,6 +107,30 @@ services:
       seaweedfs:
         condition: service_started
 
+  # Parsing stage worker: PDF -> chunks. CPU-bound, so concurrency ~ number of
+  # cores available to Docker. Scale with `docker compose up --scale worker-parse=2`.
+  worker-parse:
+    build:
+      context: ./backend
+      target: runtime
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "parse",
+              "--concurrency", "2", "--loglevel", "INFO", "-n", "parse@%h"]
+    volumes:
+      # Tokenizer downloaded from Hugging Face once, then reused across restarts.
+      - hf_cache:/home/app/.cache/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
   # Scheduler: publishes the daily collection job. Must run as a single instance,
   # or every scheduled job would be published once per copy.
   beat:
@@ -141,6 +165,7 @@ services:
       # Source code mirrored into the container: files generated there
       # (e.g. new migrations) show up in your folder.
       - ./backend:/app
+      - hf_cache:/root/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -152,3 +177,4 @@ volumes:
   postgres_data:
   rabbitmq_data:
   seaweedfs_data:
+  hf_cache:

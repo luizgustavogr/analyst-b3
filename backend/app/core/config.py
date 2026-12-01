@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     # Per worker process: keeps us a polite client of CVM's document server.
     cvm_download_rate_limit: str = "30/m"
 
+    # Parsing: PDF -> chunks. The embedding model reads at most 512 tokens; the rest
+    # is headroom for the "passage: " prefix and a context header added at embedding.
+    embedding_model: str = "intfloat/multilingual-e5-base"
+    chunk_max_tokens: int = 400
+    chunk_overlap_tokens: int = 50  # only when a long paragraph must be cut
+    parse_time_limit_seconds: int = 600
+
     gemini_api_key: str | None = None
 
     sentry_dsn: str | None = None

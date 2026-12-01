@@ -11,19 +11,10 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.models import Company, Document, DocumentStatus
 from app.main import app
-from app.workers import collect, dispatch, dlq
+from app.workers import collect, dlq
 from tests.integration.conftest import FakeCvm, FakeStorage
 
 client = TestClient(app)
-
-
-@pytest.fixture
-def published(monkeypatch) -> list[tuple[str, list]]:
-    sent: list[tuple[str, list]] = []
-    monkeypatch.setattr(
-        dispatch.celery_app, "send_task", lambda name, args: sent.append((name, args))
-    )
-    return sent
 
 
 def make_documents(db: Session) -> dict[str, Document]:
@@ -92,14 +83,20 @@ def test_retry_unknown_document_is_404(db: Session):
     assert client.post("/documents/999/retry").status_code == 404
 
 
-def test_retry_failed_retries_only_stages_that_support_it(db: Session, published):
+def test_retry_failed_sends_each_document_back_to_the_stage_it_failed_in(db: Session, published):
     docs = make_documents(db)
 
     response = client.post("/documents/retry-failed")
 
-    # The one that failed after downloading belongs to a stage with no retry yet.
-    assert response.json() == {"retried": 1, "not_retryable": 1}
-    assert published == [("collect.download_document", [docs["failed_download"].id])]
+    assert response.json() == {"retried": 2, "not_retryable": 0}
+    assert sorted(published) == sorted(
+        [
+            ("collect.download_document", [docs["failed_download"].id]),  # no stored file
+            ("parse.document", [docs["failed_later"].id]),  # file stored: failed parsing
+        ]
+    )
+    db.expire_all()
+    assert db.get(Document, docs["failed_later"].id).status == DocumentStatus.DOWNLOADED
 
 
 def test_download_task_retries_a_failed_document(db: Session, cvm: FakeCvm, storage: FakeStorage):

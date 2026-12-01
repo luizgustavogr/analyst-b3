@@ -30,5 +30,7 @@ COPY . .
 # Unprivileged user: a compromised process can't change the image or the system.
 RUN useradd --create-home --uid 1000 app
 USER app
+# Owned by "app", so the hf_cache volume mounted here is writable by the worker.
+RUN mkdir -p /home/app/.cache/huggingface
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -51,6 +51,7 @@ def ipe_row(seq: int, version: int = 1, subject: str = "Desempenho 1T26", kind: 
         "release": ("Dados Econômico-Financeiros", "Press-release"),
         "fact": ("Fato Relevante", ""),
         "meeting": ("Assembleia", "AGO"),
+        "presentation": ("Comunicado ao Mercado", "Apresentações a analistas/agentes do mercado"),
     }[kind]
     link = LINK.format(seq=seq, version=version)
     return (
@@ -222,6 +223,18 @@ def test_download_stores_the_pdf_and_marks_it_downloaded(
     assert len(doc.content_hash) == 64
 
 
+def test_download_queues_parsing_only_for_parsed_document_types(
+    db: Session, cvm: FakeCvm, storage: FakeStorage, published
+):
+    _register(db, cvm, ipe_row(10), ipe_row(20, kind="presentation", subject="Teleconferência"))
+    for source_id in ("10", "20"):
+        cvm.responses[document(db, source_id).source_url] = f"%PDF-1.6 {source_id}".encode()
+        collect.download_document(document(db, source_id).id)
+
+    # The release is parsed; the analyst presentation is collected but not parsed.
+    assert published == [("parse.document", [document(db, "10").id])]
+
+
 def test_identical_file_is_stored_once_and_marked_duplicate(
     db: Session, cvm: FakeCvm, storage: FakeStorage
 ):
@@ -335,6 +348,7 @@ def test_collection_job_end_to_end(db: Session, cvm: FakeCvm, queued: list[int])
         "filings_in_scope": 2,
         "statement_rows_inserted": 0,
         "downloads_queued": 2,
+        "parses_queued": 0,
     }
     assert sorted(queued) == sorted(db.scalars(select(Document.id)).all())
 
