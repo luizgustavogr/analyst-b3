@@ -81,6 +81,13 @@ docker compose run --rm dev alembic revision --autogenerate -m "describe the cha
 docker compose run --rm dev bash                         # shell inside the container
 ```
 
+Tests come in two kinds:
+
+- `tests/*.py`: unit tests, no database or network (`pytest tests --ignore=tests/integration`).
+- `tests/integration/`: run against a real Postgres, in a separate `<database>_test` database
+  created and migrated automatically, so development data is never touched. CVM and S3 are
+  faked; the SQL is real.
+
 After changing dependencies in `pyproject.toml`, refresh the lockfile and rebuild:
 
 ```bash

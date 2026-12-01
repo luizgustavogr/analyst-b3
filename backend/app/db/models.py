@@ -47,7 +47,7 @@ class DocumentStatus(StrEnum):
     EMBEDDED = "embedded"
     FAILED = "failed"
     # Same file (same SHA-256) as another document: not stored or processed again.
-    # `storage_key` points to the original's object and `error` names the original.
+    # `duplicate_of_id` points to the original, `storage_key` to the original's object.
     DUPLICATE = "duplicate"
 
 
@@ -91,7 +91,13 @@ class Company(TimestampMixin, Base):
 
 
 class Document(TimestampMixin, Base):
-    """A filing downloaded from CVM (release, material fact, ITR/DFP PDF...)."""
+    """A filing downloaded from CVM (release, material fact, ITR/DFP PDF...).
+
+    To find the documents whose content answers questions, query the
+    `searchable_documents` view (migration 0004), not this table filtered by
+    `is_latest`: when the latest version is a duplicate, the content lives in
+    the original document, which is not flagged as latest.
+    """
 
     __tablename__ = "documents"
     __table_args__ = (
@@ -117,6 +123,10 @@ class Document(TimestampMixin, Base):
     # SHA-256 of the file. Idempotency at the content level: identical files are stored once.
     content_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     storage_key: Mapped[str | None] = mapped_column(Text)  # object key in the S3 bucket
+    # Set when status is "duplicate": the document holding the same file and its content.
+    duplicate_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), index=True
+    )
     status: Mapped[DocumentStatus] = mapped_column(
         _str_enum(DocumentStatus, "document_status"),
         server_default=DocumentStatus.PENDING.value,

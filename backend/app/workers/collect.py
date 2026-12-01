@@ -360,10 +360,12 @@ def download_document(self: Task, document_id: int) -> None:
             )
         )
         if original is not None:
-            # e.g. a re-filing with the very same file: point to the stored copy.
+            # e.g. a re-filing with the very same file: point to the original, whose
+            # content is used instead (see the searchable_documents view).
             doc.status = DocumentStatus.DUPLICATE
+            doc.duplicate_of_id = original.id
             doc.storage_key = original.storage_key
-            doc.error = f"same file as document {original.id}"
+            doc.error = None
             db.commit()
             log_.info("document_duplicate", original_id=original.id)
             return
