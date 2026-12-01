@@ -67,6 +67,27 @@ Every step can be repeated safely: nothing is duplicated. Queues: `collect` (job
 (PDFs, rate limited). A task that keeps failing ends up in `<queue>.dead`, visible in the
 RabbitMQ UI.
 
+### Reprocessing failures
+
+Documents (the business view):
+
+```bash
+curl 'localhost:8000/documents?status=failed'           # also ?ticker=PETR4, &limit, &offset
+curl -X POST localhost:8000/documents/<id>/retry        # one document
+curl -X POST localhost:8000/documents/retry-failed      # every failed document
+```
+
+Dead letter queues (operations; not exposed in the API):
+
+```bash
+docker compose run --rm dev python -m app.workers.dlq list collect     # nothing is removed
+docker compose run --rm dev python -m app.workers.dlq replay download  # back to the queue
+docker compose run --rm dev python -m app.workers.dlq purge collect --yes
+```
+
+Replayed messages get a fresh set of retries. A collection job that failed runs again; a
+download that failed is downloaded again.
+
 ## Development
 
 Everything runs inside Docker, through the `dev` service (no local Python needed).

@@ -144,6 +144,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # Integration tests use the real Postgres and RabbitMQ (separate test DB and queues).
+      rabbitmq:
+        condition: service_healthy
 
 volumes:
   postgres_data:
