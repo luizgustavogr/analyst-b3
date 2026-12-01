@@ -46,6 +46,9 @@ class DocumentStatus(StrEnum):
     PARSED = "parsed"
     EMBEDDED = "embedded"
     FAILED = "failed"
+    # Same file (same SHA-256) as another document: not stored or processed again.
+    # `storage_key` points to the original's object and `error` names the original.
+    DUPLICATE = "duplicate"
 
 
 class JobStatus(StrEnum):

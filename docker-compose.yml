@@ -86,6 +86,45 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # Collection stage worker: consumes the "collect" (jobs) and "download" (PDFs) queues. Scale it with
+  # `docker compose up --scale worker-collect=3`; parse and embed get their own workers.
+  worker-collect:
+    build:
+      context: ./backend
+      target: runtime
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "collect,download",
+              "--concurrency", "4", "--loglevel", "INFO", "-n", "collect@%h"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+  # Scheduler: publishes the daily collection job. Must run as a single instance,
+  # or every scheduled job would be published once per copy.
+  beat:
+    build:
+      context: ./backend
+      target: runtime
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "INFO",
+              "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
   # Development toolbox: tests, lint and migrations without a local Python.
   # Only runs on demand (profile "dev"), e.g.: docker compose run --rm dev pytest
   dev:

@@ -15,16 +15,18 @@ Gemini (generation) · multilingual-e5-base (local embeddings) · Sentry · Dock
 
 ```
 analista-b3/
-├── docker-compose.yml   # Postgres, RabbitMQ, migrations and API
+├── docker-compose.yml   # Postgres, RabbitMQ, SeaweedFS, migrations, API, workers, scheduler
 ├── .env.example         # copy to .env
 └── backend/
     ├── app/
     │   ├── api/         # FastAPI routes
     │   ├── core/        # configuration, logging, Sentry
+    │   ├── cvm/         # CVM open data: URLs, download, CSV parsing, collection scope
     │   ├── db/          # database connection and models
+    │   ├── storage/     # S3-compatible object storage (the PDFs)
+    │   ├── workers/     # Celery: collection (parsing and embedding in upcoming sprints)
     │   ├── llm/         # LLM interface + Gemini            (upcoming sprints)
-    │   ├── rag/         # LangChain lives only here          (upcoming sprints)
-    │   └── workers/     # Celery: collection, parsing, embedding (upcoming sprints)
+    │   └── rag/         # LangChain lives only here          (upcoming sprints)
     ├── alembic/         # database migrations
     └── tests/
 ```
@@ -41,6 +43,29 @@ docker compose up --build
 - API: http://localhost:8000/docs
 - Health: http://localhost:8000/health and http://localhost:8000/health/ready
 - RabbitMQ management UI: http://localhost:15672 (user/password from `.env`)
+
+## Collecting data from CVM
+
+```bash
+curl -X POST localhost:8000/ingest -H 'content-type: application/json' -d '{"years": [2025, 2026]}'
+# -> {"job_id": "...", "status": "queued"}
+curl localhost:8000/jobs/<job_id>
+```
+
+Without a body, `/ingest` collects from `COLLECT_FIRST_YEAR` to the current year. The scheduler
+(`beat`) also runs a collection of the current year every day at 07:00 (São Paulo time).
+
+A job, for the companies in [`app/cvm/scope.py`](backend/app/cvm/scope.py):
+
+1. updates the companies from CVM's registry;
+2. registers the year's IPE filings (material facts, earnings releases, analyst presentations)
+   as `pending` documents;
+3. loads the structured DFP/ITR statements into `financial_statements` (values in reais);
+4. queues one download per pending PDF, which goes to the S3 bucket and becomes `downloaded`.
+
+Every step can be repeated safely: nothing is duplicated. Queues: `collect` (jobs) and `download`
+(PDFs, rate limited). A task that keeps failing ends up in `<queue>.dead`, visible in the
+RabbitMQ UI.
 
 ## Development
 
