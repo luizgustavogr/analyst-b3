@@ -1,0 +1,191 @@
+"""Reprocessing failures: the documents API (real Postgres) and the DLQ tool (real RabbitMQ)."""
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from kombu import Connection, Exchange, Queue
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.db.models import Company, Document, DocumentStatus
+from app.main import app
+from app.workers import collect, dispatch, dlq
+from tests.integration.conftest import FakeCvm, FakeStorage
+
+client = TestClient(app)
+
+
+@pytest.fixture
+def published(monkeypatch) -> list[tuple[str, list]]:
+    sent: list[tuple[str, list]] = []
+    monkeypatch.setattr(
+        dispatch.celery_app, "send_task", lambda name, args: sent.append((name, args))
+    )
+    return sent
+
+
+def make_documents(db: Session) -> dict[str, Document]:
+    company = Company(cvm_code="9512", cnpj="33000167000101", name="PETROBRAS", tickers=["PETR3"])
+    db.add(company)
+    db.flush()
+
+    def doc(source_id: str, status: DocumentStatus, storage_key: str | None = None) -> Document:
+        return Document(
+            company_id=company.id,
+            source="ipe",
+            source_id=source_id,
+            doc_type="Press-release",
+            reference_date="2026-03-31",
+            source_url=f"https://rad.example/{source_id}",
+            status=status,
+            storage_key=storage_key,
+            error="boom" if status == DocumentStatus.FAILED else None,
+        )
+
+    docs = {
+        "failed_download": doc("1", DocumentStatus.FAILED),
+        "failed_later": doc("2", DocumentStatus.FAILED, storage_key="ipe/9512/2.pdf"),
+        "downloaded": doc("3", DocumentStatus.DOWNLOADED, storage_key="ipe/9512/3.pdf"),
+    }
+    db.add_all(docs.values())
+    db.commit()
+    return docs
+
+
+# ---------------------------------------------------------------- documents API
+
+
+def test_list_documents_filters_by_status_and_ticker(db: Session):
+    make_documents(db)
+
+    failed = client.get("/documents", params={"status": "failed"}).json()
+    other_company = client.get("/documents", params={"ticker": "vale3"}).json()
+
+    assert sorted(d["status"] for d in failed) == ["failed", "failed"]
+    assert failed[0]["company"] == "PETR3"
+    assert other_company == []
+
+
+def test_retry_puts_a_failed_download_back_in_the_queue(db: Session, published):
+    doc = make_documents(db)["failed_download"]
+
+    response = client.post(f"/documents/{doc.id}/retry")
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "pending"
+    assert response.json()["error"] is None
+    assert published == [("collect.download_document", [doc.id])]
+
+
+def test_retry_refuses_documents_that_did_not_fail(db: Session, published):
+    doc = make_documents(db)["downloaded"]
+
+    response = client.post(f"/documents/{doc.id}/retry")
+
+    assert response.status_code == 409
+    assert published == []
+
+
+def test_retry_unknown_document_is_404(db: Session):
+    assert client.post("/documents/999/retry").status_code == 404
+
+
+def test_retry_failed_retries_only_stages_that_support_it(db: Session, published):
+    docs = make_documents(db)
+
+    response = client.post("/documents/retry-failed")
+
+    # The one that failed after downloading belongs to a stage with no retry yet.
+    assert response.json() == {"retried": 1, "not_retryable": 1}
+    assert published == [("collect.download_document", [docs["failed_download"].id])]
+
+
+def test_download_task_retries_a_failed_document(db: Session, cvm: FakeCvm, storage: FakeStorage):
+    """What makes replaying a dead download message actually do something."""
+    doc = make_documents(db)["failed_download"]
+    cvm.responses[doc.source_url] = b"%PDF-1.6 back online"
+
+    collect.download_document(doc.id)
+
+    db.expire_all()
+    doc = db.scalars(select(Document).where(Document.id == doc.id)).one()
+    assert doc.status == DocumentStatus.DOWNLOADED
+    assert doc.error is None
+
+
+# ---------------------------------------------------------------- dead letter queues
+
+
+@pytest.fixture
+def stage():
+    """A throwaway queue pair (<stage> + <stage>.dead), never the real ones."""
+    name = f"test-{uuid.uuid4().hex[:8]}"
+    with Connection(get_settings().rabbitmq_url) as conn:
+        channel = conn.channel()
+        Queue(name, Exchange(name, type="direct"), routing_key=name).bind(channel).declare()
+        Queue(f"{name}.dead").bind(channel).declare()
+        yield name
+        for queue in (name, f"{name}.dead"):
+            channel.queue_delete(queue)
+        channel.exchange_delete(name)
+
+
+def put_dead_message(stage: str, document_id: int) -> None:
+    """A message shaped like one Celery dead-lettered after using all its retries."""
+    with Connection(get_settings().rabbitmq_url) as conn:
+        conn.Producer().publish(
+            [[document_id], {}, {}],
+            routing_key=f"{stage}.dead",
+            serializer="json",
+            headers={
+                "task": "collect.download_document",
+                "id": f"task-{document_id}",
+                "retries": 5,
+                "x-death": [{"count": 1, "reason": "rejected", "queue": stage}],
+            },
+        )
+
+
+def take_all(queue: str) -> list:
+    with Connection(get_settings().rabbitmq_url) as conn:
+        bound = Queue(queue, no_declare=True).bind(conn.channel())
+        messages = []
+        while (message := bound.get(no_ack=True, accept=["json"])) is not None:
+            messages.append(message)
+        return messages
+
+
+def test_listing_shows_dead_messages_without_removing_them(stage: str):
+    put_dead_message(stage, 7)
+
+    listed = dlq.list_dead(stage)
+    listed_again = dlq.list_dead(stage)
+
+    assert [(m.task, m.args, m.retries, m.deaths) for m in listed] == [
+        ("collect.download_document", [7], 5, 1)
+    ]
+    assert len(listed_again) == 1
+
+
+def test_replay_moves_messages_back_with_a_fresh_set_of_retries(stage: str):
+    put_dead_message(stage, 7)
+    put_dead_message(stage, 8)
+
+    assert dlq.replay(stage, limit=1) == 1
+    assert dlq.replay(stage) == 1
+
+    back = take_all(stage)
+    assert [m.decode()[0] for m in back] == [[7], [8]]
+    assert all(m.headers["retries"] == 0 for m in back)
+    assert all("x-death" not in m.headers for m in back)
+    assert dlq.list_dead(stage) == []
+
+
+def test_purge_requires_confirmation(stage: str):
+    put_dead_message(stage, 7)
+
+    assert dlq.main(["purge", "collect"]) == 1  # no --yes: refused before touching anything
+    assert dlq.purge(stage) == 1
+    assert dlq.list_dead(stage) == []

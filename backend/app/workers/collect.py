@@ -332,7 +332,9 @@ def download_document(self: Task, document_id: int) -> None:
     # No database session is held while waiting on the network.
     with SessionLocal() as db:
         doc = db.get(Document, document_id)
-        if doc is None or doc.status != DocumentStatus.PENDING:
+        # FAILED is accepted too, so a message replayed from the dead letter queue
+        # actually retries. Anything further along (downloaded, duplicate...) is done.
+        if doc is None or doc.status not in (DocumentStatus.PENDING, DocumentStatus.FAILED):
             return
         url, cvm_code = doc.source_url, doc.company.cvm_code
 
