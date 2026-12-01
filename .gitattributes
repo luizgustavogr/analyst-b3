@@ -1,0 +1,2 @@
+# Always use LF line endings: files run inside Linux containers break with CRLF.
+* text=auto eol=lf
