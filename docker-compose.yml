@@ -58,7 +58,9 @@ services:
   # finishes successfully, so when the API is scaled to several replicas,
   # they don't race each other to migrate the database.
   migrate:
-    build: ./backend
+    build:
+      context: ./backend
+      target: runtime
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -68,7 +70,9 @@ services:
         condition: service_healthy
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      target: runtime
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -80,6 +84,26 @@ services:
       migrate:
         condition: service_completed_successfully
       rabbitmq:
+        condition: service_healthy
+
+  # Development toolbox: tests, lint and migrations without a local Python.
+  # Only runs on demand (profile "dev"), e.g.: docker compose run --rm dev pytest
+  dev:
+    profiles: ["dev"]
+    build:
+      context: ./backend
+      target: dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+    volumes:
+      # Source code mirrored into the container: files generated there
+      # (e.g. new migrations) show up in your folder.
+      - ./backend:/app
+    depends_on:
+      postgres:
         condition: service_healthy
 
 volumes:

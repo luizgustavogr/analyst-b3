@@ -42,14 +42,23 @@ docker compose up --build
 - Health: http://localhost:8000/health and http://localhost:8000/health/ready
 - RabbitMQ management UI: http://localhost:15672 (user/password from `.env`)
 
-## Local development (outside Docker)
+## Development
+
+Everything runs inside Docker, through the `dev` service (no local Python needed).
+It mounts `backend/` into the container, so files generated there show up locally.
 
 ```bash
-cd backend
-uv sync                      # creates .venv with Python 3.12 and installs everything
-uv run pytest                # tests
-uv run ruff check .          # lint
-docker compose up -d postgres rabbitmq   # infrastructure only
-uv run alembic upgrade head  # migrations
-uv run uvicorn app.main:app --reload
+docker compose run --rm dev pytest                       # tests
+docker compose run --rm dev ruff check .                 # lint
+docker compose run --rm dev ruff format .                # format
+docker compose run --rm dev alembic upgrade head         # apply migrations
+docker compose run --rm dev alembic revision --autogenerate -m "describe the change"
+docker compose run --rm dev bash                         # shell inside the container
+```
+
+After changing dependencies in `pyproject.toml`, refresh the lockfile and rebuild:
+
+```bash
+docker compose run --rm dev uv lock
+docker compose build
 ```

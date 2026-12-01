@@ -1,21 +1,31 @@
-FROM python:3.12-slim
+# ---- base: Python + uv + dependency manifests (shared by every target) ----
+FROM python:3.12-slim AS base
 
 # uv copied from the official image: installs dependencies much faster than pip.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
+# The virtualenv lives outside /app, so the dev target can mount the source
+# code over /app without hiding the installed dependencies.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
     PYTHONUNBUFFERED=1 \
-    PATH="/app/.venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH"
 
 # Dependencies first, code second: if only the code changes,
 # Docker reuses the cached dependency layer (much faster builds).
-COPY pyproject.toml uv.lock* ./
-RUN uv sync --no-dev --no-install-project
+COPY pyproject.toml uv.lock ./
 
+# ---- dev: adds test/lint tools; the source code is mounted as a volume ----
+FROM base AS dev
+RUN uv sync --frozen --no-install-project
+CMD ["bash"]
+
+# ---- runtime: lean production image, code baked in, no dev tools ----
+FROM base AS runtime
+RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
-
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
