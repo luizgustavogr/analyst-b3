@@ -25,7 +25,8 @@ analista-b3/
     │   ├── db/          # database connection and models
     │   ├── storage/     # S3-compatible object storage (the PDFs)
     │   ├── parsing/     # PDF -> page Markdown -> chunks (structure-aware)
-    │   ├── workers/     # Celery: collection, parsing (embedding in an upcoming sprint)
+    │   ├── embedding/   # chunks -> vectors (multilingual-e5-base on ONNX Runtime)
+    │   ├── workers/     # Celery: collection, parsing, embedding
     │   ├── llm/         # LLM interface + Gemini            (upcoming sprints)
     │   └── rag/         # retrieval + generation             (upcoming sprints)
     ├── alembic/         # database migrations
@@ -104,6 +105,18 @@ with 2 processes. After changing chunking rules, re-parse the corpus:
 docker compose run --rm dev python -m app.workers.reparse --dry-run   # what would run
 docker compose run --rm dev python -m app.workers.reparse             # also --doc-type, --document
 ```
+
+### Embedding (chunks -> vectors)
+
+Every parsed document goes to the `embed` queue: its chunks become 768-dimension vectors with
+multilingual-e5-base, run on ONNX Runtime (the model repository's official ONNX export; no
+PyTorch), identical (cosine 1.0) to the reference sentence-transformers implementation. Before
+embedding, each chunk gets a short header with the company, document and period
+(`EMBEDDING_CONTEXT_HEADER`); it is part of the vector, not of `chunks.content`.
+`chunks.embedding_model` records how each vector was made (model, ONNX file, header version).
+
+Throughput on CPU is ~2.5 chunks/s (one process, 6 threads); the whole corpus takes ~40 min once.
+Re-parsing (`app.workers.reparse`) also re-embeds.
 
 ### Reprocessing failures
 

@@ -32,6 +32,8 @@ from app.parsing.pdf import extract_pages
 from app.parsing.tokens import count_tokens
 from app.storage.s3 import get_storage
 from app.workers.celery_app import celery_app
+from app.workers.embed import enqueue_embed
+from app.workers.failures import mark_failed
 
 log = get_logger(__name__)
 settings = get_settings()
@@ -47,9 +49,9 @@ def _backoff(task: Task) -> int:
 def is_parseable(db: Session, doc: Document) -> bool:
     if doc.doc_type not in PARSED_DOC_TYPES:
         return False
-    # A failed document with a stored file failed here, in parsing: it may retry.
+    # A document that failed in parsing may retry (e.g. a message replayed from the DLQ).
     ready = doc.status == DocumentStatus.DOWNLOADED or (
-        doc.status == DocumentStatus.FAILED and doc.storage_key is not None
+        doc.status == DocumentStatus.FAILED and doc.failed_stage == "parse"
     )
     if not ready:
         return False
@@ -76,12 +78,7 @@ def enqueue_parse(document_id: int) -> None:
 
 
 def _fail(document_id: int, error: str) -> None:
-    with SessionLocal() as db:
-        doc = db.get(Document, document_id)
-        if doc is not None:
-            doc.status = DocumentStatus.FAILED
-            doc.error = error
-            db.commit()
+    mark_failed(document_id, "parse", error)
 
 
 @celery_app.task(
@@ -148,7 +145,9 @@ def parse_document(self: Task, document_id: int) -> None:
             for i, c in enumerate(chunks)
         )
         doc.status = DocumentStatus.PARSED
+        doc.failed_stage = None
         doc.page_count = len(pages)
         doc.error = None
         db.commit()
     log_.info("document_parsed", pages=len(pages), chunks=len(chunks))
+    enqueue_embed(document_id)

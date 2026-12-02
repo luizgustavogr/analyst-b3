@@ -177,6 +177,17 @@ def test_clean_unwraps_formatting_tags_and_strikethrough():
     assert clean("caixa l ~~íquido re~~ cebido") == "caixa l íquido re cebido"
 
 
+def test_clean_drops_picture_text_markers_but_keeps_the_text():
+    """Real case (Itaú report): text extracted from inside a chart is wrapped in HTML
+    comments. The markers are noise; the text between them is content."""
+    raw = (
+        "R$ 12,3 bi\n\n<!-- Start of picture text -->\n-27,0%  vs dez/24 "
+        "<!-- End of picture text -->"
+    )
+
+    assert clean(raw) == "R$ 12,3 bi\n\n-27,0%  vs dez/24"
+
+
 def test_clean_removes_tokens_without_meaning():
     raw = (
         "|**Lucro líquido**|**15.653**|\n\n\n\n|Corporativo<br>e outros|1|\n"

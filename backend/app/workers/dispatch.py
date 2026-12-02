@@ -46,26 +46,25 @@ class NotRetryable(Exception):
 _STAGES = {
     "download": (DocumentStatus.PENDING, "collect.download_document"),
     "parse": (DocumentStatus.DOWNLOADED, "parse.document"),
+    "embed": (DocumentStatus.PARSED, "embed.document"),
 }
 
 
 def retry_stage(doc: Document) -> str | None:
-    """Which stage a failed document failed in, judged by how far it got:
-    without a stored file it failed downloading, with one it failed parsing.
-    The embedding stage will add its own rule here.
-    """
+    """The stage a failed document failed in (recorded by the stage itself)."""
     if doc.status != DocumentStatus.FAILED:
         return None
-    return "download" if doc.storage_key is None else "parse"
+    return doc.failed_stage
 
 
 def retry_document(db: Session, doc: Document) -> None:
     """Puts a failed document back in the pipeline, at the stage where it failed."""
     stage = retry_stage(doc)
-    if stage is None:
+    if stage not in _STAGES:
         raise NotRetryable(f"document {doc.id} is {doc.status.value}; only failed ones retry")
     status, task = _STAGES[stage]
     doc.status = status
+    doc.failed_stage = None
     doc.error = None
     db.commit()
     celery_app.send_task(task, args=[doc.id])
