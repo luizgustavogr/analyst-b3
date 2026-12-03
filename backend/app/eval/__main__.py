@@ -12,13 +12,14 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.db.models import LlmCall
 from app.db.session import SessionLocal
-from app.eval import dataset, report, runner
+from app.eval import agent_runner, dataset, report, runner
 
 
-def _run_settings(layers: tuple[str, ...], use_judge: bool) -> dict[str, Any]:
+def _run_settings(layers: tuple[str, ...], use_judge: bool, system: str) -> dict[str, Any]:
     """Everything that changes the scores: two runs are comparable only if it matches."""
     s = get_settings()
     return {
+        "system": system,  # "ask" (pipeline) or "agent"
         # Relative dates ("deste ano") resolve against it: a merge on another day
         # would change what some questions mean.
         "today": date.today().isoformat(),
@@ -29,6 +30,7 @@ def _run_settings(layers: tuple[str, ...], use_judge: bool) -> dict[str, Any]:
             "rag_top_k": s.rag_top_k,
             "chunk_max_tokens": s.chunk_max_tokens,
             "embedding_onnx_file": s.embedding_onnx_file,
+            "agent_max_llm_calls": s.agent_max_llm_calls,
         },
     }
 
@@ -37,7 +39,8 @@ def _finish(run: dict[str, Any]) -> int:
     results = run["results"]
     run["errors"] = report.errors(results)
     run["summary"] = report.summarize(results)
-    baseline = report.load_run(report.EVAL_DIR / "baseline.json")
+    name = "agent-baseline" if run.get("system") == "agent" else "baseline"
+    baseline = report.load_run(report.EVAL_DIR / f"{name}.json")
     path = report.save(run, baseline)
     print(report.to_markdown(run, baseline))
     print(f"saved: {path} (and .md)")
@@ -45,10 +48,13 @@ def _finish(run: dict[str, Any]) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
-    questions = dataset.load(Path(args.questions)) if args.questions else dataset.load()
-    layers = tuple(args.layers.split(","))
-    use_judge = not args.no_judge
-    settings = _run_settings(layers, use_judge)
+    agent = args.system == "agent"
+    default_path = dataset.AGENT_PATH if agent else dataset.DEFAULT_PATH
+    questions = dataset.load(Path(args.questions) if args.questions else default_path)
+    # The agent interprets and retrieves by itself: only its answers are scored.
+    layers = ("generation",) if agent else tuple(args.layers.split(","))
+    use_judge = not args.no_judge and not agent
+    settings = _run_settings(layers, use_judge, args.system)
 
     target = report.load_run(Path(args.into)) if args.into else None
     if args.into:
@@ -76,7 +82,10 @@ def _run(args: argparse.Namespace) -> int:
     started = datetime.now(UTC)
     with SessionLocal() as db:
         try:
-            results = runner.run(db, questions, layers, use_judge)
+            if agent:
+                results = agent_runner.run(db, questions)
+            else:
+                results = runner.run(db, questions, layers, use_judge)
         except runner.BudgetError as exc:
             print(f"not enough quota for a complete run: {exc}", file=sys.stderr)
             return 2
@@ -110,7 +119,7 @@ def _run(args: argparse.Namespace) -> int:
 def _promote(args: argparse.Namespace) -> int:
     source = Path(args.run)
     run = report.load_run(source.with_suffix(".json"))
-    if args.as_ == "baseline" and (run is None or run.get("errors")):
+    if args.as_.endswith("baseline") and (run is None or run.get("errors")):
         print(
             "a run with failed questions can't be the baseline: it isn't comparable",
             file=sys.stderr,
@@ -126,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.eval")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="run the question set")
+    run.add_argument("--system", choices=["ask", "agent"], default="ask")
     run.add_argument("--layers", default=",".join(runner.LAYERS))
     run.add_argument("--no-judge", action="store_true")
     run.add_argument("--only", help="comma-separated question ids")
@@ -136,7 +146,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--questions", help="question file (default eval/questions.yaml)")
     promote = sub.add_parser("promote", help="keep a run as baseline or latest (committed)")
     promote.add_argument("run", help="eval/runs/<name>.json")
-    promote.add_argument("--as", dest="as_", choices=["baseline", "latest"], required=True)
+    promote.add_argument(
+        "--as",
+        dest="as_",
+        choices=["baseline", "latest", "agent-baseline", "agent-latest"],
+        required=True,
+    )
     args = parser.parse_args(argv)
     return _run(args) if args.command == "run" else _promote(args)
 

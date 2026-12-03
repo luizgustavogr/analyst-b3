@@ -258,3 +258,30 @@ def test_quota_exhausted_is_a_429(db: Session, monkeypatch):
     r = client.post("/agent", json={"question": "lucro?"})
 
     assert r.status_code == 429
+
+
+def test_parallel_tool_calls_run_safely(db: Session, weg, market, monkeypatch):
+    """LangGraph runs parallel tool calls in threads: tools must not share a database
+    session (the bug that broke the multi-step questions in the first agent eval)."""
+    use(
+        monkeypatch,
+        [
+            ai(
+                call(
+                    "metricas_cvm",
+                    empresa="WEG",
+                    metricas=["lucro_liquido_controladores"],
+                    periodo="3T26",
+                ),
+                call("dados_mercado", empresa_ou_ticker="PETR4", tipo="multiplos"),
+                call("dados_mercado", empresa_ou_ticker="VALE3", tipo="multiplos"),
+                call("buscar_documentos", consulta="lucro"),
+            ),
+            ai(call("responder", encontrou=True, resposta="ok", ids=["F1", "M1", "M2"])),
+        ],
+    )
+
+    body = ask("várias coisas ao mesmo tempo")
+
+    assert not any(c["result"].startswith("ERRO") for c in body["tool_calls"])
+    assert {c["id"] for c in body["citations"]} == {"F1", "M1", "M2"}  # unique ids

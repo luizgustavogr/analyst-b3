@@ -47,13 +47,13 @@ class AgentResult(BaseModel):
     elapsed_ms: int
 
 
-def run_agent(db: Session, question: str) -> AgentResult:
+def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult:
     started = time.monotonic()
     settings = get_settings()
     provider = get_provider()
     registry = SourceRegistry()
     graph = build_graph(
-        db, provider, build_tools(db, registry), settings.agent_max_llm_calls, registry
+        db, provider, build_tools(db, registry), settings.agent_max_llm_calls, registry, purpose
     )
     state = graph.invoke(
         {"messages": [("user", question)], "llm_calls": 0, "input_tokens": 0, "output_tokens": 0}

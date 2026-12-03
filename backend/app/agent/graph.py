@@ -66,6 +66,7 @@ def build_graph(
     tools: list[StructuredTool],
     max_llm_calls: int,
     registry: SourceRegistry,
+    purpose: str = "agent",
 ):
     model = provider.chat_model()
     answer_only = [t for t in tools if t.name == RESPONDER]
@@ -75,7 +76,7 @@ def build_graph(
     def agent(state: AgentState) -> dict[str, Any]:
         last = state["llm_calls"] + 1 >= max_llm_calls
         system = SYSTEM + (LAST_CALL if last else "")
-        call_id = quota.reserve(db, provider.model_name, "agent")
+        call_id = quota.reserve(db, provider.model_name, purpose)
         started = time.monotonic()
         try:
             message = (only_answer if last else with_tools).invoke(

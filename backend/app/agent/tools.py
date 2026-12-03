@@ -7,6 +7,7 @@ the model can adapt (try another period, say what's missing).
 """
 
 import json
+import threading
 import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.agent.calculator import CalculatorError, calculate
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
+from app.db.session import SessionLocal
 from app.market.provider import MarketDataError
 from app.market.service import SCOPED_TICKERS, get_market_data
 from app.rag.facts import find_facts
@@ -40,12 +42,20 @@ class SourceRegistry:
     sources: dict[str, Source] = field(default_factory=dict)
     calls: list[dict[str, Any]] = field(default_factory=list)  # the trace, for the API
     llm_ms: list[int] = field(default_factory=list)  # duration of each LLM call
+    # Parallel tool calls run in threads: numbering and appending must be atomic,
+    # or two threads could both hand out "P3".
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def add(self, prefix: str, kind: str, data: dict[str, Any]) -> str:
-        n = sum(1 for s in self.sources.values() if s.kind == kind) + 1
-        source_id = f"{prefix}{n}"
-        self.sources[source_id] = Source(source_id, kind, data)
-        return source_id
+        with self._lock:
+            n = sum(1 for s in self.sources.values() if s.kind == kind) + 1
+            source_id = f"{prefix}{n}"
+            self.sources[source_id] = Source(source_id, kind, data)
+            return source_id
+
+    def record_call(self, call: dict[str, Any]) -> None:
+        with self._lock:
+            self.calls.append(call)
 
 
 def _resolve_company(text: str | None) -> tuple[str, ...]:
@@ -103,6 +113,9 @@ RESPONDER = "responder"
 
 
 def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
+    """`db` is only used here, before the graph runs. Each tool call opens its own
+    session: LangGraph runs parallel tool calls in threads, and a SQLAlchemy session
+    must never be shared between threads."""
     catalog = db.execute(select(Metric.name, Metric.description).order_by(Metric.name)).all()
     known_metrics = {name for name, _ in catalog}
 
@@ -119,8 +132,8 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             )
         if periodo:
             scope = replace(scope, period=interpret(periodo).period)
-        rows = search(db, consulta, scope, top_k=PASSAGES_PER_SEARCH, candidates=50)
-        db.rollback()  # search uses SET LOCAL
+        with SessionLocal() as session:  # one session per call: tools may run in parallel
+            rows = search(session, consulta, scope, top_k=PASSAGES_PER_SEARCH, candidates=50)
         if not rows:
             return "Nenhum trecho encontrado com esses filtros."
         out = []
@@ -161,7 +174,8 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             period=interpret(periodo).period if periodo else None,
             metrics=tuple(metricas),
         )
-        facts = find_facts(db, scope)
+        with SessionLocal() as session:
+            facts = find_facts(session, scope)
         if not facts:
             return "Nenhum dado da CVM para essa empresa, métrica e período."
         lines = []
@@ -186,7 +200,8 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
         if ticker is None:
             return f"ERRO: {empresa_ou_ticker!r} não é uma empresa ou ticker coberto"
         try:
-            market = get_market_data(db, tipo, ticker)
+            with SessionLocal() as session:
+                market = get_market_data(session, tipo, ticker)
         except (MarketDataError, ValueError) as exc:
             return f"ERRO: dados de mercado indisponíveis ({exc})"
         mid = registry.add(
