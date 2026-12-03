@@ -191,7 +191,7 @@ ids, as in `/ask`) and the time of each LLM call. Market data is end of day and 
 covered companies.
 
 **dados-b3 terms:** its free plan is for personal use (queries, analysis, backtests); "montar um
-serviço sobre os dados" (building a service on the data) requires its enterprise plan. Running this
+serviÃ§o sobre os dados" (building a service on the data) requires its enterprise plan. Running this
 project on your own machine fits personal use. **Before publishing it for other people, set
 `MARKET_DATA_ENABLED=false`**: the market tool leaves the agent and everything else keeps working.
 Answers that use market data carry dados-b3's disclaimer (independent project, not affiliated with
