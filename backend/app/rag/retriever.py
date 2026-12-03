@@ -29,7 +29,7 @@ RRF_K = 60
 PERIODIC_TYPES = ("Press-release", "Relatório de Análise Gerencial")
 
 _COLUMNS = """c.id AS chunk_id, c.content, c.page_start, c.page_end,
-       d.id AS document_id, d.doc_type, d.title, d.reference_date, d.source_url,
+       d.id AS document_id, d.source_id, d.doc_type, d.title, d.reference_date, d.source_url,
        co.name AS company, co.tickers[1] AS ticker"""
 _FROM = """FROM chunks c
   JOIN searchable_documents d ON d.id = c.document_id
@@ -116,6 +116,7 @@ class HybridRetriever(BaseRetriever):
                 metadata={
                     "chunk_id": row.chunk_id,
                     "document_id": row.document_id,
+                    "source_id": row.source_id,
                     "company": row.company,
                     "ticker": row.ticker,
                     "doc_type": row.doc_type,

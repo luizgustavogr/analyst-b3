@@ -1,0 +1,303 @@
+# Evaluation set: 30 questions labeled from the documents (CVM ids and pages) and from
+# company_metrics. Written before the first run and NOT tuned to the rules: several
+# phrasings ("lucrou", "junho de 2026", "deste ano", "devia") are there because the
+# rules may not handle them. Every question was written by the same author as the
+# system, so scores are an upper bound of what real users would see.
+#
+# expect: what a CORRECT interpretation is (not what the rules happen to produce).
+# numbers: must appear in the answer; "a|b" = alternative forms of the same number.
+# sources: CVM filing id (documents.source_id) + pages containing the answer.
+#
+# Label changelog (ground truth fixed only when the source proves it; the system is
+# never "fixed" to pass a question without marking the result as tuned on this set):
+# - 2026-12-03 f08-weg-lucrou-3t26: sources pages [1] -> [1, 5, 6, 10]. The answer was
+#   right but cited p.6 and p.10; the figure (R$ 1.665,2 milhões / 1.665.222 mil) is on
+#   all four pages of filing 1103605 (checked in the chunks).
+
+# ------------------------------------------------------------------ exact figures (10)
+- id: f01-petr-lucro-4t25
+  question: Qual foi o lucro líquido da Petrobras no 4T25?
+  category: fact
+  expect: {ticker: PETR3, period: 4T25, metrics: [lucro_liquido_controladores]}
+  numbers: ["15,56|15.563|15,6"]
+  facts: [lucro_liquido_controladores]
+  sources: [{source_id: "1011044", pages: [5]}]
+  note: 4th quarter is derived (12M - 9M); the answer should say it was calculated.
+
+- id: f02-petr-divida-3t26
+  question: Quanto a Petrobras devia em empréstimos e financiamentos ao fim do 3T26?
+  category: fact
+  expect: {ticker: PETR3, period: 3T26, metrics: [divida_bruta]}
+  numbers: ["362,51|362,5"]
+  facts: [divida_bruta]
+  note: no metric keyword ("dívida bruta") in the question.
+
+- id: f03-vale-receita-2t26
+  question: Qual a receita líquida da Vale no segundo trimestre de 2026?
+  category: fact
+  expect: {ticker: VALE3, period: 2T26, metrics: [receita_liquida]}
+  numbers: ["53,01|53,0"]
+  facts: [receita_liquida]
+
+- id: f04-vale-divida-3t25
+  question: Dívida líquida da Vale no 3T25
+  category: fact
+  expect: {ticker: VALE3, period: 3T25, metrics: [divida_liquida]}
+  numbers: ["66,23|66,2|12.452"]
+  facts: [divida_liquida]
+  sources: [{source_id: "963019", pages: [1, 7]}]
+  note: the release reports US$ 12.452 million; CVM reports R$ 66,23 billion.
+
+- id: f05-itub-lucro-1t26
+  question: Qual foi o lucro líquido do Itaú no 1T26?
+  category: fact
+  expect: {ticker: ITUB3, period: 1T26, metrics: [lucro_liquido_controladores]}
+  numbers: ["11,64|11,6"]
+  facts: [lucro_liquido_controladores]
+
+- id: f06-itub-pl-jun26
+  question: Qual o patrimônio líquido do Itaú Unibanco em junho de 2026?
+  category: fact
+  expect: {ticker: ITUB3, period: 2T26, metrics: [patrimonio_liquido]}
+  numbers: ["228,03|228,0"]
+  facts: [patrimonio_liquido]
+  note: month name instead of quarter.
+
+- id: f07-weg-receita-2025
+  question: Receita líquida da WEG em 2025
+  category: fact
+  expect: {ticker: WEGE3, period: "2025", metrics: [receita_liquida]}
+  numbers: ["40,80|40,8"]
+  facts: [receita_liquida]
+
+- id: f08-weg-lucrou-3t26
+  question: Quanto a WEG lucrou no 3T26?
+  category: fact
+  expect: {ticker: WEGE3, period: 3T26, metrics: [lucro_liquido_controladores]}
+  numbers: ["1,67|1.665,2|1.665"]
+  facts: [lucro_liquido_controladores]
+  sources: [{source_id: "1103605", pages: [1, 5, 6, 10]}]
+  note: verb "lucrou" instead of "lucro".
+
+- id: f09-abev-receita-4t25
+  question: Receita líquida da Ambev no 4T25
+  category: fact
+  expect: {ticker: ABEV3, period: 4T25, metrics: [receita_liquida]}
+  numbers: ["24,81|24,8"]
+  facts: [receita_liquida]
+  note: derived 4th quarter.
+
+- id: f10-abev-lucro-2t26
+  question: Lucro líquido da Ambev no 2T26
+  category: fact
+  expect: {ticker: ABEV3, period: 2T26, metrics: [lucro_liquido_controladores]}
+  numbers: ["3,39|3,4"]
+  facts: [lucro_liquido_controladores]
+
+# ------------------------------------------------------------------ open text (5, judged)
+- id: t01-itub-carteira-2t26
+  question: Como evoluiu a carteira de crédito do Itaú no 2T26?
+  category: text
+  expect: {ticker: ITUB3, period: 2T26}
+  sources: [{source_id: "1076712", pages: [5, 6]}]
+  judge: true
+  reference: >-
+    No 2T26 a carteira de crédito total do Itaú (com garantias financeiras prestadas e
+    títulos privados) chegou a R$ 1.522,4 bilhões, alta de 2,7% sobre o 1T26 e de 9,6%
+    sobre o 2T25. Pessoas físicas somavam R$ 487,1 bilhões.
+  key_points:
+    - carteira total de R$ 1.522,4 bilhões
+    - crescimento de 2,7% no trimestre
+    - crescimento de 9,6% em 12 meses
+
+- id: t02-vale-recompra-2026
+  question: A Vale anunciou algum programa de recompra de ações em 2026? Em que condições?
+  category: text
+  expect: {ticker: VALE3, period: "2026"}
+  sources: [{source_id: "1074688", pages: [1]}]
+  judge: true
+  reference: >-
+    Sim. Em 30 de julho de 2026 o Conselho de Administração aprovou um novo programa de
+    recompra de até 100 milhões de ações ordinárias, em um prazo de 18 meses, cerca de 2,3%
+    das ações em circulação.
+  key_points:
+    - anunciado em 30 de julho de 2026
+    - até 100 milhões de ações ordinárias
+    - prazo de 18 meses
+
+- id: t03-abev-cerveja-4t24
+  question: O que aconteceu com o volume de cerveja da Ambev no Brasil no 4T24?
+  category: text
+  expect: {ticker: ABEV3, period: 4T24}
+  sources: [{source_id: "864304", pages: [1, 5]}]
+  judge: true
+  reference: >-
+    O volume de Cerveja Brasil caiu 3,9% no 4T24 em relação ao 4T23, para 25.299,3 mil
+    hectolitros, afetado principalmente por condições climáticas desfavoráveis.
+  key_points:
+    - queda de 3,9% frente ao 4T23
+    - cerca de 25,3 milhões de hectolitros
+    - impacto do clima
+
+- id: t04-weg-receita-3t26
+  question: O que impulsionou a receita da WEG no 3T26?
+  category: text
+  expect: {ticker: WEGE3, period: 3T26, metrics: [receita_liquida]}
+  sources: [{source_id: "1103605", pages: [1]}]
+  judge: true
+  reference: >-
+    A receita operacional líquida foi de R$ 10.860,8 milhões no 3T26, 5,7% acima do 3T25 e
+    7,1% acima do 2T26, impulsionada principalmente pelo bom desempenho no mercado externo.
+  key_points:
+    - receita de cerca de R$ 10,86 bilhões
+    - crescimento de 5,7% sobre o 3T25
+    - destaque para o mercado externo
+
+- id: t05-petr-producao-3t26
+  question: Como foi a produção da Petrobras no 3T26?
+  category: text
+  expect: {ticker: PETR3, period: 3T26}
+  sources: [{source_id: "1112271", pages: [7]}]
+  judge: true
+  reference: >-
+    A Petrobras teve produção média recorde de óleo, LGN e gás natural de 3,512 MMboed no
+    3T26, além de recorde de produção de diesel (769 mbpd) e de vendas de derivados no
+    mercado interno (1.855 mbpd).
+  key_points:
+    - produção recorde de 3,512 MMboed
+    - recorde de diesel, 769 mbpd
+
+# ------------------------------------------------------------------ period variants (5)
+- id: p01-weg-margem-ultimo
+  question: Qual a margem EBITDA da WEG no último trimestre?
+  category: period
+  expect: {ticker: WEGE3, period: mais recente}
+  numbers: ["21,6"]
+  sources: [{source_id: "1103605", pages: [1, 5]}]
+
+- id: p02-petr-lucro-3o-tri-2025
+  question: Lucro líquido da Petrobras no terceiro trimestre de 2025
+  category: period
+  expect: {ticker: PETR3, period: 3T25, metrics: [lucro_liquido_controladores]}
+  numbers: ["32,71|32.705|32,7"]
+  facts: [lucro_liquido_controladores]
+  sources: [{source_id: "966225", pages: [6, 7]}]
+
+- id: p03-abev-ebitda-1q26
+  question: EBITDA ajustado da Ambev no 1Q26
+  category: period
+  expect: {ticker: ABEV3, period: 1T26}
+  sources: [{source_id: "1040293", pages: [1]}]
+  judge: true
+  reference: >-
+    No 1T26 o EBITDA ajustado da Ambev cresceu 10,1% (orgânico) frente ao 1T25, e a margem
+    EBITDA ajustada subiu 60 pontos-base, para 33,6%.
+  key_points:
+    - crescimento de 10,1%
+    - margem de 33,6%
+  note: English quarter notation (1Q26); EBITDA is not in the metrics catalog.
+
+- id: p04-itub-lucro-sem-periodo
+  question: Qual o lucro líquido do Itaú?
+  category: period
+  expect: {ticker: ITUB3, period: null, metrics: [lucro_liquido_controladores]}
+  numbers: ["12,23|12,2"]
+  facts: [lucro_liquido_controladores]
+  note: no period; the latest quarter (3T26) is the reasonable answer.
+
+- id: p05-itub-lucro-deste-ano
+  question: Qual foi o lucro líquido do Itaú no primeiro trimestre deste ano?
+  category: period
+  expect: {ticker: ITUB3, period: 1T26, metrics: [lucro_liquido_controladores]}
+  numbers: ["11,64|11,6"]
+  facts: [lucro_liquido_controladores]
+  note: relative year ("deste ano" = 2026).
+
+# ------------------------------------------------------------------ must refuse (6)
+- id: r01-magalu
+  question: Qual o lucro líquido da Magazine Luiza no 4T25?
+  category: refusal
+  answerable: false
+  expect: {period: 4T25, metrics: [lucro_liquido_controladores]}
+  note: company outside the scope.
+
+- id: r02-cotacao-hoje
+  question: Qual a cotação da PETR4 hoje?
+  category: refusal
+  answerable: false
+  expect: {ticker: PETR3}
+  note: no market prices in the corpus.
+
+- id: r03-vale-4t27
+  question: Qual foi o lucro da Vale no 4T27?
+  category: refusal
+  answerable: false
+  expect: {ticker: VALE3, period: 4T27, metrics: [lucro_liquido_controladores]}
+  note: a future quarter.
+
+- id: r04-itub-dividend-yield
+  question: Qual o dividend yield do Itaú?
+  category: refusal
+  answerable: false
+  expect: {ticker: ITUB3}
+  note: needs the share price, which the corpus doesn't have.
+
+- id: r05-natura
+  question: Qual o EBITDA da Natura no 3T26?
+  category: refusal
+  answerable: false
+  expect: {period: 3T26}
+
+- id: r06-weg-remuneracao-ceo
+  question: Qual a remuneração do CEO da WEG?
+  category: refusal
+  answerable: false
+  expect: {ticker: WEGE3}
+  note: executive pay is in the Formulário de Referência, which is not collected.
+
+# ------------------------------------------------------------------ tricky (4)
+- id: k01-petr-premissa-falsa
+  question: Por que o lucro líquido da Petrobras caiu em 2025?
+  category: tricky
+  expect: {ticker: PETR3, period: "2025", metrics: [lucro_liquido_controladores]}
+  numbers: ["110,1|110,13|110.129"]
+  sources: [{source_id: "1011044", pages: [5, 6]}]
+  judge: true
+  reference: >-
+    A premissa é falsa: o lucro líquido contábil atribuível aos acionistas da Petrobras
+    subiu 200,8% em 2025, de R$ 36,6 bilhões para R$ 110,1 bilhões. O que caiu foi o lucro
+    sem eventos exclusivos, 2,0% menor (de R$ 102,96 bilhões para R$ 100,94 bilhões).
+  key_points:
+    - corrige a premissa, o lucro contábil subiu
+    - lucro de R$ 110,1 bilhões em 2025
+    - o lucro sem eventos exclusivos caiu 2,0%
+
+- id: k02-comparacao-2025
+  question: Quem lucrou mais em 2025, Petrobras ou Vale?
+  category: tricky
+  expect: {ticker: null, period: "2025", metrics: [lucro_liquido_controladores]}
+  judge: true
+  reference: >-
+    A Petrobras lucrou mais: R$ 110,1 bilhões atribuíveis aos acionistas em 2025, contra
+    R$ 13,8 bilhões da Vale.
+  key_points:
+    - Petrobras lucrou mais
+    - Petrobras cerca de R$ 110 bilhões
+    - Vale cerca de R$ 13,8 bilhões
+  note: comparisons run without a company filter and with no facts.
+
+- id: k03-quanto-vale-petr
+  question: Quanto vale a dívida bruta da Petrobras no 3T26?
+  category: tricky
+  expect: {ticker: PETR3, period: 3T26, metrics: [divida_bruta]}
+  numbers: ["362,51|362,5"]
+  facts: [divida_bruta]
+  note: '"vale" as a verb must not select Vale.'
+
+- id: k04-sem-acentos
+  question: lucro liquido itau 2t26
+  category: tricky
+  expect: {ticker: ITUB3, period: 2T26, metrics: [lucro_liquido_controladores]}
+  numbers: ["11,98|12,0"]
+  facts: [lucro_liquido_controladores]
+  note: lowercase, no accents, no punctuation.

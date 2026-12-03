@@ -30,6 +30,7 @@ class LLMFailed(RuntimeError):
 class PassageCitation(BaseModel):
     id: str
     document_id: int
+    source_id: str  # CVM's id for the filing (stable across database rebuilds)
     ticker: str
     doc_type: str
     title: str | None
@@ -81,6 +82,7 @@ def _passage_citation(pid: str, metadata: dict[str, Any]) -> PassageCitation:
     return PassageCitation(
         id=pid,
         document_id=metadata["document_id"],
+        source_id=metadata["source_id"],
         ticker=metadata["ticker"],
         doc_type=metadata["doc_type"],
         title=metadata["title"],
@@ -101,7 +103,7 @@ def _fact_citation(fact: Fact) -> FactCitation:
     )
 
 
-def answer_question(db: Session, question: str) -> AskResult:
+def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResult:
     started = time.monotonic()
     settings = get_settings()
     scope = interpret(question)
@@ -129,7 +131,7 @@ def answer_question(db: Session, question: str) -> AskResult:
         )
 
     provider = get_provider()
-    call_id = quota.reserve(db, provider.model_name, "ask")  # may raise QuotaExceeded
+    call_id = quota.reserve(db, provider.model_name, purpose)  # may raise QuotaExceeded
     try:
         out = build_chain(provider).invoke(format_inputs(question, facts, passages))
     except Exception as exc:
