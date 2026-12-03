@@ -292,3 +292,19 @@ class AccountMapping(Base):
     statement: Mapped[str] = mapped_column(String(10), primary_key=True)  # e.g. "DRE", "BPP"
     account_code: Mapped[str] = mapped_column(String(30), primary_key=True)
     sign: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+
+
+class LlmCall(Base):
+    """One row per LLM call: the quota guard counts them (see app/llm/quota.py)."""
+
+    __tablename__ = "llm_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    model: Mapped[str] = mapped_column(String(100))
+    purpose: Mapped[str] = mapped_column(String(30))  # e.g. "ask"
+    status: Mapped[str] = mapped_column(String(20), server_default="started")  # ok / error
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]

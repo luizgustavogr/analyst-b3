@@ -18,14 +18,19 @@ class ScopedCompany:
     # industrial company and financial liabilities for a bank). Declared, not
     # guessed, so adding a company makes this a conscious choice.
     layout: StatementLayout
+    # How people name the company in a question (lowercase, no accents); tickers
+    # are recognized too. Used by app/rag/query.py to filter the search.
+    aliases: tuple[str, ...] = ()
 
 
 COMPANIES: dict[str, ScopedCompany] = {
-    "9512": ScopedCompany(["PETR3", "PETR4"], StatementLayout.INDUSTRIAL),  # Petrobras
-    "4170": ScopedCompany(["VALE3"], StatementLayout.INDUSTRIAL),  # Vale
-    "19348": ScopedCompany(["ITUB3", "ITUB4"], StatementLayout.BANK),  # Itaú Unibanco
-    "5410": ScopedCompany(["WEGE3"], StatementLayout.INDUSTRIAL),  # WEG
-    "23264": ScopedCompany(["ABEV3"], StatementLayout.INDUSTRIAL),  # Ambev
+    "9512": ScopedCompany(["PETR3", "PETR4"], StatementLayout.INDUSTRIAL, ("petrobras",)),
+    "4170": ScopedCompany(["VALE3"], StatementLayout.INDUSTRIAL, ("vale",)),
+    "19348": ScopedCompany(
+        ["ITUB3", "ITUB4"], StatementLayout.BANK, ("itau", "itau unibanco", "banco itau")
+    ),
+    "5410": ScopedCompany(["WEGE3"], StatementLayout.INDUSTRIAL, ("weg",)),
+    "23264": ScopedCompany(["ABEV3"], StatementLayout.INDUSTRIAL, ("ambev",)),
 }
 
 # IPE filings worth reading, as (category, type). None = any type.
