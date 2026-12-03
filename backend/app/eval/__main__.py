@@ -3,7 +3,7 @@
 import argparse
 import shutil
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,9 @@ def _run_settings(layers: tuple[str, ...], use_judge: bool) -> dict[str, Any]:
     """Everything that changes the scores: two runs are comparable only if it matches."""
     s = get_settings()
     return {
+        # Relative dates ("deste ano") resolve against it: a merge on another day
+        # would change what some questions mean.
+        "today": date.today().isoformat(),
         "layers": list(layers),
         "model": s.gemini_model,
         "judge_model": s.eval_judge_model if use_judge and "generation" in layers else None,

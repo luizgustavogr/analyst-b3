@@ -167,6 +167,32 @@ docker compose run --rm dev python -m app.workers.dlq purge collect --yes
 Replayed messages get a fresh set of retries. A collection job that failed runs again; a
 download that failed is downloaded again.
 
+## Evaluation
+
+30 labeled questions ([`backend/eval/questions.yaml`](backend/eval/questions.yaml)), scored layer
+by layer: interpretation (rules), retrieval (is a passage with the answer among those sent to the
+LLM?) and answers (numbers at the answer's precision, refusals, citations; an LLM judge only for
+open-text answers).
+
+| | Baseline | Latest (tuned on this set) |
+| --- | --- | --- |
+| Answers: overall score | 0.83 | 0.92 |
+| Correct refusals (out of scope, missing data) | 1.00 | 1.00 |
+| Grounded (cites what was really in the prompt) | 1.00 | 1.00 |
+| Retrieval: answer among the passages sent | 0.92 | 0.92 |
+
+Read with care: the questions were written by the system's author (an upper bound of what real
+users would see), the latest run was tuned on the same set, and open-text answers are judged by
+the answering model itself (the stronger free judges were unavailable). Details and known failures:
+[`baseline.md`](backend/eval/baseline.md), [`latest.md`](backend/eval/latest.md).
+
+```bash
+docker compose run --rm dev python -m app.eval run --layers interpretation,retrieval  # no LLM calls
+docker compose run --rm dev python -m app.eval run                    # ~38 Gemini calls
+docker compose run --rm dev python -m app.eval run --into eval/runs/<run>.json  # re-run failures
+docker compose run --rm dev python -m app.eval promote eval/runs/<run>.json --as latest
+```
+
 ## Development
 
 Everything runs inside Docker, through the `dev` service (no local Python needed).

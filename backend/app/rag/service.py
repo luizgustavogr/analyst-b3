@@ -52,6 +52,8 @@ class Interpretation(BaseModel):
     ticker: str | None
     period: str | None
     metrics: list[str]
+    # Every company named; two or more = a comparison, searched company by company.
+    tickers: list[str]
 
 
 class AskResult(BaseModel):
@@ -74,6 +76,7 @@ def _interpretation(scope: QuestionScope) -> Interpretation:
         ticker=scope.ticker,
         period=scope.period.label if scope.period else None,
         metrics=list(scope.metrics),
+        tickers=list(scope.tickers),
     )
 
 

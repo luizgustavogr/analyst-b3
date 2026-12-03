@@ -5,7 +5,7 @@ number instead of reading it out of a table or doing arithmetic. 4th-quarter
 flows are derived (12M - 9M) by the view and say so.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -70,7 +70,7 @@ def _period_end(db: Session, ticker: str, period: Period | None) -> date | None:
     )
 
 
-def find_facts(db: Session, scope: QuestionScope) -> list[Fact]:
+def _company_facts(db: Session, scope: QuestionScope) -> list[Fact]:
     if not scope.ticker or not scope.metrics:
         return []
     period_end = _period_end(db, scope.ticker, scope.period)
@@ -116,3 +116,13 @@ def find_facts(db: Session, scope: QuestionScope) -> list[Fact]:
         )
         for i, r in enumerate(rows, start=1)
     ]
+
+
+def find_facts(db: Session, scope: QuestionScope) -> list[Fact]:
+    """Facts for the company asked about, or for each company in a comparison."""
+    tickers = scope.tickers if len(scope.tickers) > 1 else (scope.ticker,) if scope.ticker else ()
+    facts = [
+        fact for t in tickers for fact in _company_facts(db, replace(scope, ticker=t, tickers=(t,)))
+    ]
+    # Ids must stay unique across companies: they are what the LLM cites.
+    return [replace(f, id=f"F{i}") for i, f in enumerate(facts, start=1)]

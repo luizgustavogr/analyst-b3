@@ -313,6 +313,7 @@ def test_ask_answers_with_validated_citations(db: Session, petrobras_4t25, monke
         "ticker": "PETR3",
         "period": "4T25",
         "metrics": ["lucro_liquido_controladores", "lucro_liquido"],
+        "tickers": ["PETR3"],
     }
     assert "F1" in fake.prompts[0] and "[P1]" in fake.prompts[0]
     call = db.scalar(select(LlmCall))
@@ -405,3 +406,40 @@ def test_judge_sharing_the_answering_model_keeps_the_full_limit(db: Session, mon
         settings.llm_daily_limit,
         settings.llm_minute_limit,
     )
+
+
+# ---------------------------------------------------------------- comparisons
+
+
+def test_comparison_searches_each_company_and_splits_the_passages(db: Session):
+    petro = company(db)
+    vale = company(db, "4170", "VALE3", "VALE")
+    texto = "O lucro líquido do ano foi recorde."
+    # Many Vale passages that could crowd out Petrobras in a single search.
+    for i in range(6):
+        document_with_chunks(db, vale, date(2025, 12, 31), [f"{texto} Vale {i}"], f"v{i}")
+    document_with_chunks(db, petro, date(2025, 12, 31), [texto], "p")
+
+    rows = search(
+        db,
+        "Quem lucrou mais em 2025, Petrobras ou Vale?",
+        interpret("Quem lucrou mais em 2025, Petrobras ou Vale?"),
+        top_k=8,
+        candidates=50,
+    )
+
+    assert rows[0].ticker == "PETR3"  # interleaved, in the order of mention
+    assert {r.ticker for r in rows} == {"PETR3", "VALE3"}
+    assert len(rows) <= 8
+
+
+def test_comparison_brings_facts_for_each_company_with_unique_ids(db: Session):
+    petro = company(db)
+    vale = company(db, "4170", "VALE3", "VALE")
+    for c, value in ((petro, 110_129_000_000), (vale, 13_814_000_000)):
+        net_income(db, c, date(2025, 1, 1), date(2025, 12, 31), value, date(2025, 12, 31), "DFP")
+    db.commit()
+
+    facts = find_facts(db, interpret("Lucro líquido de 2025: Petrobras ou Vale?"))
+
+    assert [(f.id, f.ticker) for f in facts] == [("F1", "PETR3"), ("F2", "VALE3")]
