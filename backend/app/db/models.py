@@ -145,6 +145,8 @@ class Document(TimestampMixin, Base):
         index=True,
     )
     error: Mapped[str | None] = mapped_column(Text)
+    # Set with status "failed": "download", "parse" or "embed" (retry resumes there).
+    failed_stage: Mapped[str | None] = mapped_column(String(20))
     page_count: Mapped[int | None]
 
     company: Mapped[Company] = relationship(back_populates="documents")

@@ -131,6 +131,29 @@ services:
       seaweedfs:
         condition: service_started
 
+  # Embedding stage worker: chunks -> vectors (multilingual-e5-base on ONNX Runtime).
+  # One process; the model uses the cores through threads. Measured on this machine:
+  # 6 threads (= physical cores) beat 12, and splitting across processes didn't help.
+  worker-embed:
+    build:
+      context: ./backend
+      target: runtime
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+      EMBEDDING_THREADS: ${EMBEDDING_THREADS:-6}
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "embed",
+              "--concurrency", "1", "--loglevel", "INFO", "-n", "embed@%h"]
+    volumes:
+      # Model (~1.1 GB) downloaded from Hugging Face once, then reused.
+      - hf_cache:/home/app/.cache/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
   # Scheduler: publishes the daily collection job. Must run as a single instance,
   # or every scheduled job would be published once per copy.
   beat:

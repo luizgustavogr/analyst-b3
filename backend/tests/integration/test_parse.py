@@ -46,6 +46,7 @@ def make_doc(
     doc_type: str = "Press-release",
     is_latest: bool = True,
     status: DocumentStatus = DocumentStatus.DOWNLOADED,
+    failed_stage: str | None = None,
 ) -> Document:
     company = db.scalar(select(Company).where(Company.cvm_code == "9512"))
     if company is None:
@@ -64,6 +65,7 @@ def make_doc(
         storage_key=key,
         status=status,
         is_latest=is_latest,
+        failed_stage=failed_stage,
     )
     db.add(doc)
     db.commit()
@@ -150,7 +152,9 @@ def test_pdf_without_text_fails_with_a_clear_reason(db: Session, storage):
 def test_failed_parse_can_be_retried(db: Session, storage):
     """A failed document with a stored file failed in parsing, so parsing it again is
     allowed (e.g. a message replayed from the dead letter queue)."""
-    doc = make_doc(db, storage, make_pdf(*RELEASE_TEXT), status=DocumentStatus.FAILED)
+    doc = make_doc(
+        db, storage, make_pdf(*RELEASE_TEXT), status=DocumentStatus.FAILED, failed_stage="parse"
+    )
 
     parse.parse_document(doc.id)
 
@@ -201,6 +205,7 @@ def test_reparse_dry_run_changes_nothing(db: Session, storage, published, capsys
 
     doc = make_doc(db, storage, make_pdf(*RELEASE_TEXT))
     parse.parse_document(doc.id)
+    published.clear()  # parsing queued the embedding; only the dry run matters here
 
     assert reparse.main(["--dry-run"]) == 0
 

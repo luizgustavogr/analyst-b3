@@ -25,7 +25,10 @@ from app.workers.parse import enqueue_parse
 
 
 def find_parsed(db: Session, doc_type: str | None = None, document_id: int | None = None):
-    query = select(Document).where(Document.status == DocumentStatus.PARSED)
+    # Embedded documents too: re-parsing replaces their chunks, so they get re-embedded.
+    query = select(Document).where(
+        Document.status.in_([DocumentStatus.PARSED, DocumentStatus.EMBEDDED])
+    )
     if doc_type is not None:
         query = query.where(Document.doc_type == doc_type)
     if document_id is not None:

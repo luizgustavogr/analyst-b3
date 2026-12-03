@@ -349,6 +349,7 @@ def test_collection_job_end_to_end(db: Session, cvm: FakeCvm, queued: list[int])
         "statement_rows_inserted": 0,
         "downloads_queued": 2,
         "parses_queued": 0,
+        "embeds_queued": 0,
     }
     assert sorted(queued) == sorted(db.scalars(select(Document.id)).all())
 
