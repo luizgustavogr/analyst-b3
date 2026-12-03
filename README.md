@@ -1,5 +1,7 @@
 # Analyst B3
 
+[![CI](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml)
+
 An assistant that answers questions about companies listed on B3 (the Brazilian stock exchange)
 using the public filings published by CVM, Brazil's securities regulator (quarterly and annual
 reports, investor relations releases), always citing the source document and page.
@@ -244,6 +246,11 @@ Tests come in two kinds:
 - `tests/integration/`: run against a real Postgres, in a separate `<database>_test` database
   created and migrated automatically, so development data is never touched. CVM and S3 are
   faked; the SQL is real.
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff and the whole
+suite on every pull request and on pushes to `main`, with Postgres (pgvector) and RabbitMQ as
+services. It needs no secrets: the LLM, CVM, S3 and dados-b3 are faked, so CI spends no Gemini
+quota. Dependencies come from `uv.lock`, and the e5 model (~1.1 GB) is cached between runs.
 
 After changing dependencies in `pyproject.toml`, refresh the lockfile and rebuild:
 

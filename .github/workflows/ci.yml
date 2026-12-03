@@ -1,0 +1,83 @@
+# Lint and the full test suite on every pull request and on pushes to main.
+# No secrets: tests fake the LLM (scripted model), CVM, S3 and dados-b3, so they
+# spend no Gemini quota and need no API key.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch cancels the run it makes obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen --only-group dev --no-install-project
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # pgvector is required: migration 0001 runs CREATE EXTENSION vector.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: analista
+          POSTGRES_PASSWORD: analista
+          POSTGRES_DB: analista_b3
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U analista -d analista_b3"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4
+        env:
+          # "guest" only accepts connections from inside the container; the tests
+          # connect from the runner, so they need a user of their own.
+          RABBITMQ_DEFAULT_USER: analista
+          RABBITMQ_DEFAULT_PASS: analista
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 10
+    env:
+      APP_ENV: ci
+      # Tests swap the database name for <name>_test (tests/conftest.py).
+      DATABASE_URL: postgresql+psycopg://analista:analista@localhost:5432/analista_b3
+      RABBITMQ_URL: amqp://analista:analista@localhost:5672//
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      # The e5 tokenizer and model (~1.1 GB) are downloaded from Hugging Face on
+      # first use; keeping them between runs saves that download every time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-multilingual-e5-base-v1
+      - run: uv sync --frozen
+      - run: uv run --no-sync pytest -q
