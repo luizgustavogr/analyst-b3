@@ -1,0 +1,96 @@
+# Agent evaluation set: questions /ask can't answer (market data, calculations,
+# multi-step). Written by the system's author, so scores are an upper bound.
+#
+# numbers: fixed labels (CVM data), computed exactly from company_metrics.
+# market_numbers: resolved at evaluation time from the same daily cache the agent reads
+#   (prices change every day): the check is "the value its source gives today".
+# cites: kinds of source the answer must cite (fact, passage, market, calculation),
+#   i.e. that the agent used the right tool and didn't compute "in its head".
+
+# ------------------------------------------------------------------ market data (4)
+- id: a01-petr-pl
+  question: Qual o P/L da Petrobras?
+  category: fact
+  market_numbers: [{ticker: PETR4, tipo: multiplos, field: pl_12m}]
+  cites: [market]
+
+- id: a02-vale-dy
+  question: Qual o dividend yield da Vale nos últimos 12 meses?
+  category: fact
+  market_numbers: [{ticker: VALE3, tipo: dividendos, field: dividend_yield_12m_pct}]
+  cites: [market]
+
+- id: a03-itub4-cotacao
+  question: Quanto está a ação ITUB4?
+  category: fact
+  market_numbers: [{ticker: ITUB4, tipo: cotacao, field: ultimo_fechamento}]
+  cites: [market]
+
+- id: a04-abev-pvp
+  question: Qual o P/VP da Ambev?
+  category: fact
+  market_numbers: [{ticker: ABEV3, tipo: multiplos, field: pvp}]
+  cites: [market]
+
+# ------------------------------------------------------------------ calculations over CVM data (5)
+- id: a05-weg-margem-3t26
+  question: Qual foi a margem líquida da WEG no 3T26?
+  category: fact
+  numbers: ["15,33"]
+  cites: [fact, calculation]
+  note: 1.665.222 / 10.860.809 (R$ mil); WEG's release says 15,3%.
+
+- id: a06-petr-variacao-lucro
+  question: Quanto o lucro líquido da Petrobras variou do 3T25 para o 4T25?
+  category: fact
+  numbers: ["52,41|-52,41|52,4"]
+  cites: [fact, calculation]
+  note: 4T25 is derived (12M - 9M); 15.563 vs 32.705 (R$ mi).
+
+- id: a07-abev-margem-2t26
+  question: Qual a margem líquida da Ambev no 2T26?
+  category: fact
+  numbers: ["16,81|16,8"]
+  cites: [fact, calculation]
+
+- id: a08-vale-alavancagem
+  question: Qual a relação entre dívida líquida e patrimônio líquido da Vale no 2T26?
+  category: fact
+  numbers: ["0,34|34"]
+  cites: [fact, calculation]
+  note: as a ratio (0,34x) or a percentage (34%).
+
+- id: a09-itub-crescimento-lucro
+  question: Quanto cresceu o lucro líquido do Itaú do 2T26 para o 3T26?
+  category: fact
+  numbers: ["2,07|2,1"]
+  cites: [fact, calculation]
+
+# ------------------------------------------------------------------ multi-step (2)
+- id: a10-margem-weg-vs-ambev
+  question: A margem líquida da WEG no 2T26 foi maior ou menor que a da Ambev no mesmo trimestre?
+  category: tricky
+  numbers: ["15,37|15,4", "16,81|16,8"]
+  cites: [fact, calculation]
+  note: WEG 15,37% < Ambev 16,81%.
+
+- id: a11-pl-petr-vs-vale
+  question: O P/L da Petrobras está acima ou abaixo do P/L da Vale?
+  category: tricky
+  market_numbers:
+    - {ticker: PETR4, tipo: multiplos, field: pl_12m}
+    - {ticker: VALE3, tipo: multiplos, field: pl_12m}
+  cites: [market]
+
+# ------------------------------------------------------------------ must refuse (2)
+- id: a12-magalu-cotacao
+  question: Qual a cotação da Magazine Luiza hoje?
+  category: refusal
+  answerable: false
+  note: outside the covered companies.
+
+- id: a13-weg-lucro-futuro
+  question: Qual será o lucro da WEG no 4T26?
+  category: refusal
+  answerable: false
+  note: a future result; no source has it.

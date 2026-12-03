@@ -6,7 +6,9 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field, model_validator
 
-DEFAULT_PATH = Path(__file__).resolve().parents[2] / "eval" / "questions.yaml"
+EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"
+DEFAULT_PATH = EVAL_DIR / "questions.yaml"
+AGENT_PATH = EVAL_DIR / "agent_questions.yaml"
 
 
 class ExpectedSource(BaseModel):
@@ -15,6 +17,15 @@ class ExpectedSource(BaseModel):
 
     source_id: str
     pages: list[int]
+
+
+class MarketNumber(BaseModel):
+    """A market figure resolved at evaluation time from the day's cache (prices change
+    daily, so the label is "the value the source gives today", not a fixed number)."""
+
+    ticker: str
+    tipo: Literal["cotacao", "multiplos", "dividendos"]
+    field: str  # key in the trimmed data, e.g. "pl_12m"
 
 
 class ExpectedInterpretation(BaseModel):
@@ -40,6 +51,10 @@ class EvalQuestion(BaseModel):
     reference: str | None = None
     key_points: list[str] = Field(default_factory=list)
     note: str | None = None  # why the question is in the set
+    # Agent set only: market figures checked against today's data, and the kinds of
+    # source the answer must cite (e.g. ["fact", "calculation"] for a margin).
+    market_numbers: list[MarketNumber] = Field(default_factory=list)
+    cites: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def judged_questions_have_a_reference(self) -> "EvalQuestion":

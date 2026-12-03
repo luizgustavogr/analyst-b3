@@ -167,6 +167,29 @@ docker compose run --rm dev python -m app.workers.dlq purge collect --yes
 Replayed messages get a fresh set of retries. A collection job that failed runs again; a
 download that failed is downloaded again.
 
+## Research agent (`/agent`)
+
+```bash
+curl -X POST localhost:8000/agent -H 'content-type: application/json' \
+     -d '{"question": "Qual foi a margem líquida da WEG no 3T26?"}'
+```
+
+For questions `/ask` can't answer: market data, calculations and multi-step comparisons. A
+LangGraph ReAct loop where Gemini picks tools, sees their results and answers by calling a
+`responder` tool:
+
+- `buscar_documentos`: the same hybrid search as `/ask`, with document and page;
+- `metricas_cvm`: exact figures from `company_metrics` (the catalog comes from the `metrics` table);
+- `dados_mercado`: end-of-day price, multiples (P/L, P/VP, EV/EBITDA) and dividends from the
+  community [dados-b3](https://github.com/Val7h/dados-b3-mcp) MCP server (no key), behind our own
+  interface, trimmed and cached per ticker and day in `market_cache`;
+- `calculadora`: exact arithmetic (parsed with `ast`, no `eval`).
+
+A typical question costs 2 Gemini calls; the cap is `AGENT_MAX_LLM_CALLS=4`, enforced by structure
+(the last call can only answer). The response lists the tool calls, the cited sources (validated
+ids, as in `/ask`) and the time of each LLM call. Market data is end of day and limited to the
+covered companies.
+
 ## Evaluation
 
 30 labeled questions ([`backend/eval/questions.yaml`](backend/eval/questions.yaml)), scored layer
@@ -191,6 +214,7 @@ docker compose run --rm dev python -m app.eval run --layers interpretation,retri
 docker compose run --rm dev python -m app.eval run                    # ~38 Gemini calls
 docker compose run --rm dev python -m app.eval run --into eval/runs/<run>.json  # re-run failures
 docker compose run --rm dev python -m app.eval promote eval/runs/<run>.json --as latest
+docker compose run --rm dev python -m app.eval run --system agent    # agent set (13 questions)
 ```
 
 ## Development

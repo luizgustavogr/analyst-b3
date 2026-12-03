@@ -24,6 +24,9 @@ METRICS = [
     ("Answers: right citation", "generation.citation", True),
     ("Answers: grounded", "generation.grounded", True),
     ("Answers: judge score (open text)", "generation.judge", True),
+    ("Agent: LLM calls per question (mean)", "agent.llm_calls_mean", False),
+    ("Agent: LLM calls per question (max)", "agent.llm_calls_max", False),
+    ("Agent: latency per question, median (s)", "agent.latency_median_s", False),
 ]
 
 
@@ -66,6 +69,12 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, float | None]:
             if "judge" in g
         ]
     )
+    calls = [g["llm_calls"] for _, g in gen if "llm_calls" in g]
+    if calls:
+        latencies = sorted(g["elapsed_ms"] / 1000 for _, g in gen if "elapsed_ms" in g)
+        s["agent.llm_calls_mean"] = mean(calls)
+        s["agent.llm_calls_max"] = float(max(calls))
+        s["agent.latency_median_s"] = latencies[len(latencies) // 2]
     return s
 
 
@@ -116,7 +125,8 @@ def _failures(results: list[dict[str, Any]]) -> list[str]:
                 )
         if g and g.get("citation_ok") is False and g["found"]:
             problems.append(
-                f"cited {g['cited_passages'] or g['cited_facts']}, not the expected source"
+                f"cited {g.get('cited_passages') or g.get('cited_facts') or g.get('cited_kinds')}, "
+                "not the expected source"
             )
         if problems:
             lines.append(f"- **{r['id']}** ({r['question']}): " + "; ".join(problems))

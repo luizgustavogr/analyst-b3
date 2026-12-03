@@ -308,3 +308,18 @@ class LlmCall(Base):
     status: Mapped[str] = mapped_column(String(20), server_default="started")  # ok / error
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
+
+
+class MarketCache(Base):
+    """A market data response kept for the day (see app/market/cache.py)."""
+
+    __tablename__ = "market_cache"
+    __table_args__ = (UniqueConstraint("provider", "tool", "ticker", "fetched_on"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(30))
+    tool: Mapped[str] = mapped_column(String(50))
+    ticker: Mapped[str] = mapped_column(String(12))
+    fetched_on: Mapped[date]
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)

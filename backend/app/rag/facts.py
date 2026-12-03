@@ -30,7 +30,8 @@ class Fact:
     def prompt_line(self) -> str:
         note = " (valor calculado: 12M menos 9M)" if self.derived else ""
         return (
-            f"[{self.id}] {self.ticker} | {self.metric}: {self.value_text}{note} | "
+            f"[{self.id}] {self.ticker} | {self.metric}: {self.value_text}{note} "
+            f"(valor exato em reais: {self.value:.0f}) | "
             f"período: {self.period_label} | fonte: {self.source} | {self.description}"
         )
 

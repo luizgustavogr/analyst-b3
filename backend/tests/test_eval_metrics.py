@@ -115,3 +115,44 @@ def test_merging_into_a_run_with_other_settings_is_refused(tmp_path, capsys):
 
     assert main(["run", "--into", str(run)]) == 1
     assert "settings changed" in capsys.readouterr().err
+
+
+def test_agent_question_set_loads_and_requires_citation_kinds():
+    from app.eval import dataset
+
+    questions = dataset.load(dataset.AGENT_PATH)
+
+    assert len(questions) == 13
+    answerable = [q for q in questions if q.answerable]
+    assert all(q.cites for q in answerable)  # every answer must say which tool it used
+    assert all(q.numbers or q.market_numbers for q in answerable)
+
+
+def test_summary_reports_agent_cost():
+    results = [
+        {
+            "answerable": True,
+            "generation": {
+                "score": 1.0,
+                "found": True,
+                "grounded": True,
+                "llm_calls": 2,
+                "elapsed_ms": 3000,
+            },
+        },
+        {
+            "answerable": True,
+            "generation": {
+                "score": 1.0,
+                "found": True,
+                "grounded": True,
+                "llm_calls": 4,
+                "elapsed_ms": 9000,
+            },
+        },
+    ]
+
+    s = report.summarize(results)
+
+    assert (s["agent.llm_calls_mean"], s["agent.llm_calls_max"]) == (3.0, 4.0)
+    assert s["agent.latency_median_s"] == 9.0
