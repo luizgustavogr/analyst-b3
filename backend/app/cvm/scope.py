@@ -40,6 +40,15 @@ IPE_FILINGS: set[tuple[str, str | None]] = {
     ("Comunicado ao Mercado", "Apresentações a analistas/agentes do mercado"),
 }
 
+# Document types turned into chunks for search. Analyst presentations are collected
+# but not parsed for now: they are 69% of all pages with little text per slide
+# (median 559 characters). Adding them back = adding the type here and queuing them.
+PARSED_DOC_TYPES: set[str] = {
+    "Fato Relevante",
+    "Press-release",
+    "Relatório de Análise Gerencial",
+}
+
 # Structured financial statements loaded from DFP (annual) and ITR (quarterly).
 # DMPL (changes in equity) is left out: it has an extra column dimension
 # (COLUNA_DF) that the long format table doesn't model.

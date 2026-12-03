@@ -16,6 +16,10 @@ dependencies = [
     "celery>=5.4",
     "boto3>=1.35",
     "httpx>=0.28",
+    "pymupdf4llm>=2.2",
+    "langchain-text-splitters>=1.2",
+    "tokenizers>=0.23",
+    "huggingface-hub>=2.5",
 ]
 
 [dependency-groups]

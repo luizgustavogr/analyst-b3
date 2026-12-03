@@ -11,19 +11,10 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.models import Company, Document, DocumentStatus
 from app.main import app
-from app.workers import collect, dispatch, dlq
+from app.workers import collect, dlq
 from tests.integration.conftest import FakeCvm, FakeStorage
 
 client = TestClient(app)
-
-
-@pytest.fixture
-def published(monkeypatch) -> list[tuple[str, list]]:
-    sent: list[tuple[str, list]] = []
-    monkeypatch.setattr(
-        dispatch.celery_app, "send_task", lambda name, args: sent.append((name, args))
-    )
-    return sent
 
 
 def make_documents(db: Session) -> dict[str, Document]:
@@ -31,7 +22,12 @@ def make_documents(db: Session) -> dict[str, Document]:
     db.add(company)
     db.flush()
 
-    def doc(source_id: str, status: DocumentStatus, storage_key: str | None = None) -> Document:
+    def doc(
+        source_id: str,
+        status: DocumentStatus,
+        storage_key: str | None = None,
+        failed_stage: str | None = None,
+    ) -> Document:
         return Document(
             company_id=company.id,
             source="ipe",
@@ -41,13 +37,16 @@ def make_documents(db: Session) -> dict[str, Document]:
             source_url=f"https://rad.example/{source_id}",
             status=status,
             storage_key=storage_key,
+            failed_stage=failed_stage,
             error="boom" if status == DocumentStatus.FAILED else None,
         )
 
+    key = "ipe/9512/{}.pdf"
     docs = {
-        "failed_download": doc("1", DocumentStatus.FAILED),
-        "failed_later": doc("2", DocumentStatus.FAILED, storage_key="ipe/9512/2.pdf"),
-        "downloaded": doc("3", DocumentStatus.DOWNLOADED, storage_key="ipe/9512/3.pdf"),
+        "failed_download": doc("1", DocumentStatus.FAILED, failed_stage="download"),
+        "failed_parse": doc("2", DocumentStatus.FAILED, key.format(2), failed_stage="parse"),
+        "failed_embed": doc("4", DocumentStatus.FAILED, key.format(4), failed_stage="embed"),
+        "downloaded": doc("3", DocumentStatus.DOWNLOADED, key.format(3)),
     }
     db.add_all(docs.values())
     db.commit()
@@ -63,7 +62,7 @@ def test_list_documents_filters_by_status_and_ticker(db: Session):
     failed = client.get("/documents", params={"status": "failed"}).json()
     other_company = client.get("/documents", params={"ticker": "vale3"}).json()
 
-    assert sorted(d["status"] for d in failed) == ["failed", "failed"]
+    assert sorted(d["status"] for d in failed) == ["failed", "failed", "failed"]
     assert failed[0]["company"] == "PETR3"
     assert other_company == []
 
@@ -92,14 +91,36 @@ def test_retry_unknown_document_is_404(db: Session):
     assert client.post("/documents/999/retry").status_code == 404
 
 
-def test_retry_failed_retries_only_stages_that_support_it(db: Session, published):
+def test_retry_failed_sends_each_document_back_to_the_stage_it_failed_in(db: Session, published):
     docs = make_documents(db)
 
     response = client.post("/documents/retry-failed")
 
-    # The one that failed after downloading belongs to a stage with no retry yet.
-    assert response.json() == {"retried": 1, "not_retryable": 1}
-    assert published == [("collect.download_document", [docs["failed_download"].id])]
+    assert response.json() == {"retried": 3, "not_retryable": 0}
+    assert sorted(published) == sorted(
+        [
+            ("collect.download_document", [docs["failed_download"].id]),
+            ("parse.document", [docs["failed_parse"].id]),
+            ("embed.document", [docs["failed_embed"].id]),
+        ]
+    )
+    db.expire_all()
+    back = {name: db.get(Document, d.id) for name, d in docs.items()}
+    assert back["failed_download"].status == DocumentStatus.PENDING
+    assert back["failed_parse"].status == DocumentStatus.DOWNLOADED
+    assert back["failed_embed"].status == DocumentStatus.PARSED
+    assert all(d.failed_stage is None for d in back.values())
+
+
+def test_download_task_ignores_documents_that_failed_in_a_later_stage(
+    db: Session, cvm: FakeCvm, storage: FakeStorage
+):
+    """A stale download message must not re-download a document that failed parsing."""
+    doc = make_documents(db)["failed_parse"]
+
+    collect.download_document(doc.id)
+
+    assert cvm.requested == []
 
 
 def test_download_task_retries_a_failed_document(db: Session, cvm: FakeCvm, storage: FakeStorage):

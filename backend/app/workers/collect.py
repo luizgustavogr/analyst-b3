@@ -33,7 +33,7 @@ from app.core.logging import get_logger
 from app.cvm import client as cvm
 from app.cvm.ipe import latest_flags, parse_ipe
 from app.cvm.registry import parse_registry
-from app.cvm.scope import COMPANIES, REPORT_TYPES, STATEMENTS
+from app.cvm.scope import COMPANIES, PARSED_DOC_TYPES, REPORT_TYPES, STATEMENTS
 from app.cvm.statements import member_name, parse_statement
 from app.db.models import (
     Company,
@@ -47,6 +47,9 @@ from app.db.session import SessionLocal
 from app.storage.s3 import get_storage
 from app.workers.celery_app import celery_app
 from app.workers.dispatch import start_collection
+from app.workers.embed import enqueue_embed, pending_embed_ids
+from app.workers.failures import mark_failed
+from app.workers.parse import enqueue_parse, pending_parse_ids
 
 log = get_logger(__name__)
 settings = get_settings()
@@ -313,11 +316,20 @@ def _collect(years: list[int]) -> dict[str, Any]:
             for report_type in REPORT_TYPES:
                 statement_rows += load_statements(db, client, report_type, year, companies)
         queued = enqueue_pending_downloads(db)
+        # Sweep: stored files never parsed (e.g. a lost message, a worker crash).
+        parses = pending_parse_ids(db)
+        for document_id in parses:
+            enqueue_parse(document_id)
+        embeds = pending_embed_ids(db)
+        for document_id in embeds:
+            enqueue_embed(document_id)
     return {
         "companies": len(companies),
         "filings_in_scope": filings,
         "statement_rows_inserted": statement_rows,
         "downloads_queued": queued,
+        "parses_queued": len(parses),
+        "embeds_queued": len(embeds),
     }
 
 
@@ -333,9 +345,13 @@ def download_document(self: Task, document_id: int) -> None:
     # No database session is held while waiting on the network.
     with SessionLocal() as db:
         doc = db.get(Document, document_id)
-        # FAILED is accepted too, so a message replayed from the dead letter queue
-        # actually retries. Anything further along (downloaded, duplicate...) is done.
-        if doc is None or doc.status not in (DocumentStatus.PENDING, DocumentStatus.FAILED):
+        # A document that failed downloading is accepted too, so a message replayed from
+        # the dead letter queue actually retries. Anything else is done or belongs to
+        # a later stage.
+        failed_here = doc is not None and (
+            doc.status == DocumentStatus.FAILED and doc.failed_stage == "download"
+        )
+        if doc is None or not (doc.status == DocumentStatus.PENDING or failed_here):
             return
         url, cvm_code = doc.source_url, doc.company.cvm_code
 
@@ -343,14 +359,12 @@ def download_document(self: Task, document_id: int) -> None:
         content = _fetch(url)
     except Exception as exc:
         if not _will_retry(self, exc):
-            _mark_document(document_id, DocumentStatus.FAILED, error=f"download failed: {exc!r}")
+            mark_failed(document_id, "download", f"download failed: {exc!r}")
         _retry_or_raise(self, exc)
 
     if not content.startswith(b"%PDF"):
         # Not worth retrying: CVM answered, just not with a PDF.
-        _mark_document(
-            document_id, DocumentStatus.FAILED, error=f"not a PDF (starts with {content[:16]!r})"
-        )
+        mark_failed(document_id, "download", f"not a PDF (starts with {content[:16]!r})")
         log_.warning("document_not_pdf")
         return
 
@@ -369,6 +383,7 @@ def download_document(self: Task, document_id: int) -> None:
             doc.duplicate_of_id = original.id
             doc.storage_key = original.storage_key
             doc.error = None
+            doc.failed_stage = None
             db.commit()
             log_.info("document_duplicate", original_id=original.id)
             return
@@ -383,6 +398,7 @@ def download_document(self: Task, document_id: int) -> None:
         doc.content_hash = content_hash
         doc.storage_key = key
         doc.status = DocumentStatus.DOWNLOADED
+        doc.failed_stage = None
         doc.error = None
         try:
             db.commit()
@@ -391,21 +407,16 @@ def download_document(self: Task, document_id: int) -> None:
             # find it and mark this one as a duplicate.
             db.rollback()
             raise self.retry(exc=exc, countdown=5) from exc
+        parse_next = doc.doc_type in PARSED_DOC_TYPES
     log_.info("document_downloaded", storage_key=key, size=len(content))
+    if parse_next:
+        # The parse task makes the final call (current version, not a duplicate...).
+        enqueue_parse(document_id)
 
 
 def _fetch(url: str) -> bytes:
     with cvm.CvmClient(settings) as client:
         return client.get_bytes(url)
-
-
-def _mark_document(document_id: int, status: DocumentStatus, error: str | None = None) -> None:
-    with SessionLocal() as db:
-        doc = db.get(Document, document_id)
-        if doc is not None:
-            doc.status = status
-            doc.error = error
-            db.commit()
 
 
 @celery_app.task(name="collect.scheduled_collection")

@@ -24,9 +24,11 @@ analista-b3/
     │   ├── cvm/         # CVM open data: URLs, download, CSV parsing, collection scope
     │   ├── db/          # database connection and models
     │   ├── storage/     # S3-compatible object storage (the PDFs)
-    │   ├── workers/     # Celery: collection (parsing and embedding in upcoming sprints)
+    │   ├── parsing/     # PDF -> page Markdown -> chunks (structure-aware)
+    │   ├── embedding/   # chunks -> vectors (multilingual-e5-base on ONNX Runtime)
+    │   ├── workers/     # Celery: collection, parsing, embedding
     │   ├── llm/         # LLM interface + Gemini            (upcoming sprints)
-    │   └── rag/         # LangChain lives only here          (upcoming sprints)
+    │   └── rag/         # retrieval + generation             (upcoming sprints)
     ├── alembic/         # database migrations
     └── tests/
 ```
@@ -83,6 +85,38 @@ SELECT ticker, metric, months, value, source_report_types
 The `metrics` table lists what exists and what each metric means. When a period appears in
 several filings, the most recent one wins (it carries restatements); a metric missing any of its
 accounts is not returned. `months` is 3 for a quarter, 6/9 for year to date, 12 for a year.
+
+### Parsing (PDF -> chunks)
+
+Each downloaded document of a parsed type (`PARSED_DOC_TYPES` in `app/cvm/scope.py`: material
+facts, press releases, bank managerial reports; analyst presentations are collected but not
+parsed) that is in `searchable_documents` goes to the `parse` queue and becomes chunks of at most
+`CHUNK_MAX_TOKENS` (400) tokens, counted with the embedding model's tokenizer:
+
+- pages are extracted as Markdown with pymupdf4llm, so tables keep header, rows and columns;
+- a table is never cut inside a chunk; a table too big for one is split by rows, repeating its
+  title and header row in every piece;
+- each chunk keeps its page range (`page_start`, `page_end`) for citations.
+
+Parsing costs ~0.7 s/page (the table layout model); the `worker-parse` service uses all cores
+with 2 processes. After changing chunking rules, re-parse the corpus:
+
+```bash
+docker compose run --rm dev python -m app.workers.reparse --dry-run   # what would run
+docker compose run --rm dev python -m app.workers.reparse             # also --doc-type, --document
+```
+
+### Embedding (chunks -> vectors)
+
+Every parsed document goes to the `embed` queue: its chunks become 768-dimension vectors with
+multilingual-e5-base, run on ONNX Runtime (the model repository's official ONNX export; no
+PyTorch), identical (cosine 1.0) to the reference sentence-transformers implementation. Before
+embedding, each chunk gets a short header with the company, document and period
+(`EMBEDDING_CONTEXT_HEADER`); it is part of the vector, not of `chunks.content`.
+`chunks.embedding_model` records how each vector was made (model, ONNX file, header version).
+
+Throughput on CPU is ~2.5 chunks/s (one process, 6 threads); the whole corpus takes ~40 min once.
+Re-parsing (`app.workers.reparse`) also re-embeds.
 
 ### Reprocessing failures
 
