@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     llm_minute_limit: int = 14
     llm_quota_timezone: str = "America/Los_Angeles"
 
+    # Evaluation judge for open-text answers. A different model would avoid
+    # self-preference bias, but on 2026-12-03 both free candidates failed every call
+    # with "503 high demand" (gemini-4-hydrogen 6/6, gemini-3.8-flash 7/7), so the
+    # answering model judges itself and the report says so. The limits below apply
+    # only when the judge is a different model (its own 20/day pool).
+    eval_judge_model: str = "gemini-3.5-flash-lite"
+    eval_judge_daily_limit: int = 18
+    eval_judge_minute_limit: int = 4
+
     # Retrieval for /ask
     rag_candidates: int = 50  # per search (vector and keyword) before fusion
     rag_top_k: int = 8  # passages sent to the LLM (8 x <=400 tokens)

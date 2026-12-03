@@ -161,7 +161,7 @@ def test_failed_calls_still_count(db: Session, small_quota):
     call_id = quota.reserve(db, "m", "ask")
     quota.finish(db, call_id, "error")
 
-    assert quota.usage(db).calls_today == 1
+    assert quota.usage(db, model="m").calls_today == 1
 
 
 # ---------------------------------------------------------------- derived 4th quarter
@@ -313,6 +313,7 @@ def test_ask_answers_with_validated_citations(db: Session, petrobras_4t25, monke
         "ticker": "PETR3",
         "period": "4T25",
         "metrics": ["lucro_liquido_controladores", "lucro_liquido"],
+        "tickers": ["PETR3"],
     }
     assert "F1" in fake.prompts[0] and "[P1]" in fake.prompts[0]
     call = db.scalar(select(LlmCall))
@@ -359,7 +360,7 @@ def test_quota_exhausted_is_a_429_with_retry_after(
 ):
     use(monkeypatch, FakeProvider(LlmAnswer(found=False, answer="x", fact_ids=[], passage_ids=[])))
     for _ in range(3):
-        quota.reserve(db, "m", "ask")
+        quota.reserve(db, "fake-model", "ask")
 
     r = client.post("/ask", json={"question": "lucro da Petrobras no 4T25"})
 
@@ -367,10 +368,78 @@ def test_quota_exhausted_is_a_429_with_retry_after(
     assert int(r.headers["Retry-After"]) > 0
 
 
-def test_usage_reports_todays_calls(db: Session):
-    quota.reserve(db, "m", "ask")
+def test_usage_reports_todays_calls(db: Session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "eval_judge_model", "separate-judge")
+    quota.reserve(db, get_settings().gemini_model, "ask")
+    quota.reserve(db, "separate-judge", "eval-judge")  # other pool: not counted
 
     body = client.get("/usage").json()
 
     assert body["calls_today"] == 1
     assert body["daily_limit"] == get_settings().llm_daily_limit
+
+
+def test_each_model_has_its_own_quota_pool(db: Session, monkeypatch):
+    """A separate judge model (e.g. gemini-3.8-flash, 20/day) must not spend the answering
+    model's quota, and its own small limit must hold."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "eval_judge_daily_limit", 2)
+    monkeypatch.setattr(settings, "eval_judge_model", "separate-judge")
+    for _ in range(2):
+        quota.reserve(db, settings.eval_judge_model, "eval-judge")
+
+    with pytest.raises(quota.QuotaExceeded):
+        quota.reserve(db, settings.eval_judge_model, "eval-judge")
+    quota.reserve(db, settings.gemini_model, "ask")  # the answering model is unaffected
+
+    assert quota.usage(db, model=settings.eval_judge_model).calls_today == 2
+    assert quota.usage(db).calls_today == 1
+
+
+def test_judge_sharing_the_answering_model_keeps_the_full_limit(db: Session, monkeypatch):
+    """When the answering model also judges, /ask must keep its 450/day, not the
+    small separate-judge limit."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "eval_judge_model", settings.gemini_model)
+
+    assert quota.limits_for(settings.gemini_model) == (
+        settings.llm_daily_limit,
+        settings.llm_minute_limit,
+    )
+
+
+# ---------------------------------------------------------------- comparisons
+
+
+def test_comparison_searches_each_company_and_splits_the_passages(db: Session):
+    petro = company(db)
+    vale = company(db, "4170", "VALE3", "VALE")
+    texto = "O lucro líquido do ano foi recorde."
+    # Many Vale passages that could crowd out Petrobras in a single search.
+    for i in range(6):
+        document_with_chunks(db, vale, date(2025, 12, 31), [f"{texto} Vale {i}"], f"v{i}")
+    document_with_chunks(db, petro, date(2025, 12, 31), [texto], "p")
+
+    rows = search(
+        db,
+        "Quem lucrou mais em 2025, Petrobras ou Vale?",
+        interpret("Quem lucrou mais em 2025, Petrobras ou Vale?"),
+        top_k=8,
+        candidates=50,
+    )
+
+    assert rows[0].ticker == "PETR3"  # interleaved, in the order of mention
+    assert {r.ticker for r in rows} == {"PETR3", "VALE3"}
+    assert len(rows) <= 8
+
+
+def test_comparison_brings_facts_for_each_company_with_unique_ids(db: Session):
+    petro = company(db)
+    vale = company(db, "4170", "VALE3", "VALE")
+    for c, value in ((petro, 110_129_000_000), (vale, 13_814_000_000)):
+        net_income(db, c, date(2025, 1, 1), date(2025, 12, 31), value, date(2025, 12, 31), "DFP")
+    db.commit()
+
+    facts = find_facts(db, interpret("Lucro líquido de 2025: Petrobras ou Vale?"))
+
+    assert [(f.id, f.ticker) for f in facts] == [("F1", "PETR3"), ("F2", "VALE3")]

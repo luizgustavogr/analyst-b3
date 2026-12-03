@@ -13,6 +13,8 @@ Measured on the real corpus: filters took "right quarter in the top 5" from
 líquida" table, missed by vectors alone).
 """
 
+from dataclasses import replace
+from itertools import zip_longest
 from typing import Any
 
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
@@ -29,7 +31,7 @@ RRF_K = 60
 PERIODIC_TYPES = ("Press-release", "Relatório de Análise Gerencial")
 
 _COLUMNS = """c.id AS chunk_id, c.content, c.page_start, c.page_end,
-       d.id AS document_id, d.doc_type, d.title, d.reference_date, d.source_url,
+       d.id AS document_id, d.source_id, d.doc_type, d.title, d.reference_date, d.source_url,
        co.name AS company, co.tickers[1] AS ticker"""
 _FROM = """FROM chunks c
   JOIN searchable_documents d ON d.id = c.document_id
@@ -78,9 +80,29 @@ def rrf(*rankings: list[Any], k: int = RRF_K) -> list[Any]:
 def search(
     db: Session, question: str, scope: QuestionScope, *, top_k: int, candidates: int
 ) -> list[Any]:
-    where, params = scope_filter(scope)
     vector = str(get_encoder().embed_queries([question])[0].tolist())
     db.execute(text("SET LOCAL hnsw.ef_search = 200"))  # filters discard many neighbors
+    if len(scope.tickers) < 2:
+        return _search_scope(db, question, vector, scope, top_k, candidates)
+
+    # A comparison: one search per company, the passages split between them and
+    # interleaved. A single unfiltered search lets one company take every slot
+    # ("Petrobras ou Vale?" came back with Vale only).
+    per_company = -(-top_k // len(scope.tickers))  # ceil
+    rankings = [
+        _search_scope(
+            db, question, vector, replace(scope, ticker=t, tickers=(t,)), per_company, candidates
+        )
+        for t in scope.tickers
+    ]
+    interleaved = [row for group in zip_longest(*rankings) for row in group if row is not None]
+    return interleaved[:top_k]
+
+
+def _search_scope(
+    db: Session, question: str, vector: str, scope: QuestionScope, top_k: int, candidates: int
+) -> list[Any]:
+    where, params = scope_filter(scope)
     semantic = db.execute(
         text(
             f"SELECT {_COLUMNS} {_FROM}{where} "
@@ -116,6 +138,7 @@ class HybridRetriever(BaseRetriever):
                 metadata={
                     "chunk_id": row.chunk_id,
                     "document_id": row.document_id,
+                    "source_id": row.source_id,
                     "company": row.company,
                     "ticker": row.ticker,
                     "doc_type": row.doc_type,

@@ -87,3 +87,40 @@ def test_period_labels():
     )
     assert _period_label(date(2025, 1, 1), date(2025, 12, 31), 12) == "ano de 2025"
     assert _period_label(None, date(2025, 12, 31), None) == "posição em 31/12/2025"
+
+
+TODAY = date(2026, 12, 3)
+
+
+@pytest.mark.parametrize(
+    "question, period",
+    [
+        ("patrimônio líquido do Itaú em junho de 2026", Period("quarter", 2026, 2)),
+        ("dívida em dezembro de 2025", Period("quarter", 2025, 4)),
+        ("caixa em março de 2026", Period("quarter", 2026, 1)),  # accent
+        ("carteira em jun/26", Period("quarter", 2026, 2)),
+        ("lucro no primeiro trimestre deste ano", Period("quarter", 2026, 1)),
+        ("lucro no terceiro trimestre do ano passado", Period("quarter", 2025, 3)),
+        ("receita do ano passado", Period("year", 2025)),
+        ("lucro deste ano", Period("year", 2026)),
+        ("lucro em maio", None),  # a month without a year is too vague
+    ],
+)
+def test_months_and_relative_years(question, period):
+    assert interpret(question, today=TODAY).period == period
+
+
+@pytest.mark.parametrize(
+    "question, tickers",
+    [
+        ("Quem lucrou mais em 2025, Petrobras ou Vale?", ("PETR3", "VALE3")),
+        ("Compare o Itaú com a Ambev", ("ITUB3", "ABEV3")),  # order of mention
+        ("PETR4 contra WEGE3", ("PETR3", "WEGE3")),
+        ("Quanto vale a Petrobras?", ("PETR3",)),  # the verb doesn't add Vale
+    ],
+)
+def test_every_company_named_is_kept_for_comparisons(question, tickers):
+    scope = interpret(question)
+
+    assert scope.tickers == tickers
+    assert scope.ticker == (tickers[0] if len(tickers) == 1 else None)

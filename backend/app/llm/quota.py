@@ -45,23 +45,38 @@ def _day_start(now: datetime, tz: str) -> datetime:
     return local.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def usage(db: Session, now: datetime | None = None) -> Usage:
+def limits_for(model: str) -> tuple[int, int]:
+    """(daily, per-minute) limits. Google sets the free-tier quota per model: a
+    separate judge model (e.g. gemini-3.8-flash, 20/day) has a pool of its own, apart
+    from the answering model's 500/day."""
     s = get_settings()
+    # The answering model comes first: when it also judges, both share its pool
+    # (Google counts per model), and /ask must keep its full limit.
+    if model != s.gemini_model and model == s.eval_judge_model:
+        return s.eval_judge_daily_limit, s.eval_judge_minute_limit
+    return s.llm_daily_limit, s.llm_minute_limit
+
+
+def usage(db: Session, now: datetime | None = None, model: str | None = None) -> Usage:
+    """Calls of one model (default: the answering model) in the current quota windows."""
+    s = get_settings()
+    model = model or s.gemini_model
     now = now or datetime.now(UTC)
     day_start = _day_start(now, s.llm_quota_timezone)
     row = db.execute(
         text(
             "SELECT count(*) FILTER (WHERE created_at >= :day) AS today, "
             "       count(*) FILTER (WHERE created_at >  :minute) AS minute "
-            "  FROM llm_calls WHERE created_at >= least(:day, :minute)"
+            "  FROM llm_calls WHERE model = :model AND created_at >= least(:day, :minute)"
         ),
-        {"day": day_start, "minute": now - timedelta(minutes=1)},
+        {"day": day_start, "minute": now - timedelta(minutes=1), "model": model},
     ).one()
+    daily, minute = limits_for(model)
     return Usage(
         calls_today=row.today,
-        daily_limit=s.llm_daily_limit,
+        daily_limit=daily,
         calls_last_minute=row.minute,
-        minute_limit=s.llm_minute_limit,
+        minute_limit=minute,
         resets_at=(day_start + timedelta(days=1)).astimezone(UTC),
     )
 
@@ -70,7 +85,7 @@ def reserve(db: Session, model: str, purpose: str) -> int:
     """Logs a call about to be made and returns its id, or raises QuotaExceeded."""
     now = datetime.now(UTC)
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LOCK_KEY})
-    current = usage(db, now)
+    current = usage(db, now, model)
     if current.calls_today >= current.daily_limit:
         db.rollback()
         raise QuotaExceeded("daily", int((current.resets_at - now).total_seconds()) + 1)

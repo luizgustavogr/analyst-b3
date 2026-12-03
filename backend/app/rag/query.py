@@ -69,48 +69,96 @@ class Period:
 
 @dataclass(frozen=True)
 class QuestionScope:
-    ticker: str | None = None  # first ticker of the company (as in company_metrics)
+    # The one company asked about (first ticker, as in company_metrics); None when
+    # the question names none or several.
+    ticker: str | None = None
     period: Period | None = None
     metrics: tuple[str, ...] = field(default=())
+    # Every company named, in the order they appear. Two or more = a comparison:
+    # each company is searched separately (see app/rag/retriever.py).
+    tickers: tuple[str, ...] = field(default=())
 
 
 def normalize(text: str) -> str:
     return unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
 
 
-def _find_company(question: str) -> str | None:
+def _find_companies(question: str) -> tuple[str, ...]:
     norm = normalize(question)
-    found = []
+    found: dict[str, int] = {}  # ticker -> position of its first mention
     for scoped in COMPANIES.values():
-        tickers = [t.lower() for t in scoped.tickers]
-        hit = any(re.search(rf"\b{t}\b", norm) for t in tickers)
+        patterns = [(rf"\b{t.lower()}\b", norm) for t in scoped.tickers]
         for alias in scoped.aliases:
             if alias == "vale":
                 # "vale" is also a common word ("quanto vale", "vale a pena"):
                 # only the capitalized name counts.
-                hit = hit or bool(re.search(r"\bVale\b", question))
+                patterns.append((r"\bVale\b", question))
             else:
-                hit = hit or bool(re.search(rf"\b{re.escape(alias)}\b", norm))
-        if hit:
-            found.append(scoped.tickers[0])
-    # One company per question for now; with several, no company filter (a
-    # comparison is better served by the unfiltered search than by one side).
-    return found[0] if len(found) == 1 else None
+                patterns.append((rf"\b{re.escape(alias)}\b", norm))
+        positions = [m.start() for p, text in patterns if (m := re.search(p, text))]
+        if positions:
+            found[scoped.tickers[0]] = min(positions)
+    return tuple(sorted(found, key=found.__getitem__))
 
 
-def _find_period(question: str) -> Period | None:
+_MONTHS = {
+    "janeiro": 1,
+    "fevereiro": 2,
+    "marco": 3,
+    "abril": 4,
+    "maio": 5,
+    "junho": 6,
+    "julho": 7,
+    "agosto": 8,
+    "setembro": 9,
+    "outubro": 10,
+    "novembro": 11,
+    "dezembro": 12,
+}
+_MONTH_ABBREVIATIONS = {name[:3]: number for name, number in _MONTHS.items()}
+# Relative years, resolved against today's date ("deste ano" = the current year).
+_RELATIVE_YEARS = {
+    "deste ano": 0,
+    "este ano": 0,
+    "neste ano": 0,
+    "do ano corrente": 0,
+    "do ano passado": -1,
+    "ano passado": -1,
+    "do ano anterior": -1,
+}
+_YEAR = r"(\d{4}|" + "|".join(sorted(_RELATIVE_YEARS, key=len, reverse=True)) + ")"
+
+
+def _year(text: str, today: date) -> int:
+    return today.year + _RELATIVE_YEARS[text] if text in _RELATIVE_YEARS else int(text)
+
+
+def _quarter_of(month: int) -> int:
+    return (month - 1) // 3 + 1
+
+
+def _find_period(question: str, today: date) -> Period | None:
     norm = normalize(question)
     if m := re.search(r"\b([1-4])\s*[tq]\s*(\d{4}|\d{2})\b", norm):  # 4T25, 1Q26, 3T2025
         return Period("quarter", 2000 + int(m[2][-2:]), int(m[1]))
     if m := re.search(
-        r"\b(primeiro|segundo|terceiro|quarto|[1-4])\s*o?\s+trimestre\s+(?:de\s+)?(\d{4})", norm
+        rf"\b(primeiro|segundo|terceiro|quarto|[1-4])\s*o?\s+trimestre\s+(?:de\s+)?{_YEAR}", norm
     ):
         quarter = _ORDINALS.get(m[1]) or int(m[1])
-        return Period("quarter", int(m[2]), quarter)
+        return Period("quarter", _year(m[2], today), quarter)
+    # A month means the quarter that contains it ("junho de 2026" = 2T26); for balance
+    # sheet items that is the position at the end of the quarter.
+    months = "|".join(_MONTHS)
+    if m := re.search(rf"\b({months})\s+(?:de\s+)?{_YEAR}", norm):
+        return Period("quarter", _year(m[2], today), _quarter_of(_MONTHS[m[1]]))
+    abbreviations = "|".join(_MONTH_ABBREVIATIONS)
+    if m := re.search(rf"\b({abbreviations})/(\d{{2}}|\d{{4}})\b", norm):  # jun/26
+        return Period("quarter", 2000 + int(m[2][-2:]), _quarter_of(_MONTH_ABBREVIATIONS[m[1]]))
     if re.search(r"ultimo trimestre|trimestre mais recente|ultimo resultado|mais recente", norm):
         return Period("latest")
-    if m := re.search(r"\b(20\d{2})\b", norm):
-        return Period("year", int(m[1]))
+    if m := re.search(rf"\b{_YEAR}\b", norm):
+        if m[1] in _RELATIVE_YEARS or m[1].startswith("20"):
+            return Period("year", _year(m[1], today))
     return None
 
 
@@ -127,9 +175,12 @@ def _find_metrics(question: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def interpret(question: str) -> QuestionScope:
+def interpret(question: str, today: date | None = None) -> QuestionScope:
+    """`today` resolves relative years ("deste ano"); defaults to the real date."""
+    companies = _find_companies(question)
     return QuestionScope(
-        ticker=_find_company(question),
-        period=_find_period(question),
+        ticker=companies[0] if len(companies) == 1 else None,
+        period=_find_period(question, today or date.today()),
         metrics=_find_metrics(question),
+        tickers=companies,
     )
