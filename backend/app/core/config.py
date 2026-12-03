@@ -48,6 +48,19 @@ class Settings(BaseSettings):
     embed_time_limit_seconds: int = 900
 
     gemini_api_key: str | None = None
+    # gemini-3.5-flash-lite: the free-tier model with the largest quota on this
+    # project (500 calls/day, 15/minute; the other free models allow 20/day).
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_seconds: float = 60.0
+    # Quota guard, below Google's limits so a burst never reaches them.
+    # Google's daily quota resets at midnight Pacific time.
+    llm_daily_limit: int = 450
+    llm_minute_limit: int = 14
+    llm_quota_timezone: str = "America/Los_Angeles"
+
+    # Retrieval for /ask
+    rag_candidates: int = 50  # per search (vector and keyword) before fusion
+    rag_top_k: int = 8  # passages sent to the LLM (8 x <=400 tokens)
 
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.0

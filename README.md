@@ -27,8 +27,8 @@ analista-b3/
     │   ├── parsing/     # PDF -> page Markdown -> chunks (structure-aware)
     │   ├── embedding/   # chunks -> vectors (multilingual-e5-base on ONNX Runtime)
     │   ├── workers/     # Celery: collection, parsing, embedding
-    │   ├── llm/         # LLM interface + Gemini            (upcoming sprints)
-    │   └── rag/         # retrieval + generation             (upcoming sprints)
+    │   ├── llm/         # LLM interface (Gemini) + free-tier quota guard
+    │   └── rag/         # question -> filters, hybrid search, CVM facts, cited answer
     ├── alembic/         # database migrations
     └── tests/
 ```
@@ -45,6 +45,34 @@ docker compose up --build
 - API: http://localhost:8000/docs
 - Health: http://localhost:8000/health and http://localhost:8000/health/ready
 - RabbitMQ management UI: http://localhost:15672 (user/password from `.env`)
+
+## Asking questions
+
+```bash
+curl -X POST localhost:8000/ask -H 'content-type: application/json' \
+     -d '{"question": "Qual foi o lucro líquido da Petrobras no 4T25?"}'
+curl localhost:8000/usage        # LLM calls used today vs. the free-tier limit
+```
+
+One question costs at most one Gemini call (`gemini-3.5-flash-lite`, free tier: 500/day per
+project), and none when nothing relevant is found:
+
+1. **Interpretation by rules** (no LLM): company (names, tickers), period (`4T25`, `1Q26`,
+   `terceiro trimestre de 2025`, `2025`, `último trimestre`) and metrics (`lucro líquido`,
+   `dívida líquida`...).
+2. **Hybrid search** restricted to that company and period: e5 vectors + Postgres full-text
+   search in Portuguese, merged with Reciprocal Rank Fusion; only `searchable_documents`.
+3. **Exact figures** from `company_metrics` (CVM's DFP/ITR) for the metrics asked. The 4th
+   quarter, absent from CVM's ITRs, is derived as 12M − 9M and flagged as calculated.
+4. **Gemini answers in a JSON schema** with the ids of the facts and passages it used; ids that
+   weren't in the prompt are discarded, and `grounded` tells whether the answer is supported.
+
+The first question after an API restart takes ~40 s: the e5 model (~1.1 GB) that embeds the
+question is loaded on first use, which keeps the API at ~200 MB until someone asks something.
+After that, answers take ~1-1.5 s.
+
+A quota guard in Postgres refuses calls locally (HTTP 429 with `Retry-After`) before Google's
+limits are reached (`LLM_DAILY_LIMIT=450`, `LLM_MINUTE_LIMIT=14`).
 
 ## Collecting data from CVM
 

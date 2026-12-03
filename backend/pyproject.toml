@@ -20,6 +20,8 @@ dependencies = [
     "langchain-text-splitters>=1.2",
     "tokenizers>=0.23",
     "huggingface-hub>=2.5",
+    "langchain-core>=1.8",
+    "langchain-google-genai>=4.5",
 ]
 
 [dependency-groups]
