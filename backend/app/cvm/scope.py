@@ -21,16 +21,24 @@ class ScopedCompany:
     # How people name the company in a question (lowercase, no accents); tickers
     # are recognized too. Used by app/rag/query.py to filter the search.
     aliases: tuple[str, ...] = ()
+    # Share class quoted when the question names the company, not a ticker: the
+    # most traded one (PETR3 and PETR4 have different prices).
+    quote_ticker: str | None = None
 
 
 COMPANIES: dict[str, ScopedCompany] = {
-    "9512": ScopedCompany(["PETR3", "PETR4"], StatementLayout.INDUSTRIAL, ("petrobras",)),
-    "4170": ScopedCompany(["VALE3"], StatementLayout.INDUSTRIAL, ("vale",)),
-    "19348": ScopedCompany(
-        ["ITUB3", "ITUB4"], StatementLayout.BANK, ("itau", "itau unibanco", "banco itau")
+    "9512": ScopedCompany(
+        ["PETR3", "PETR4"], StatementLayout.INDUSTRIAL, ("petrobras",), quote_ticker="PETR4"
     ),
-    "5410": ScopedCompany(["WEGE3"], StatementLayout.INDUSTRIAL, ("weg",)),
-    "23264": ScopedCompany(["ABEV3"], StatementLayout.INDUSTRIAL, ("ambev",)),
+    "4170": ScopedCompany(["VALE3"], StatementLayout.INDUSTRIAL, ("vale",), quote_ticker="VALE3"),
+    "19348": ScopedCompany(
+        ["ITUB3", "ITUB4"],
+        StatementLayout.BANK,
+        ("itau", "itau unibanco", "banco itau"),
+        quote_ticker="ITUB4",
+    ),
+    "5410": ScopedCompany(["WEGE3"], StatementLayout.INDUSTRIAL, ("weg",), quote_ticker="WEGE3"),
+    "23264": ScopedCompany(["ABEV3"], StatementLayout.INDUSTRIAL, ("ambev",), quote_ticker="ABEV3"),
 }
 
 # IPE filings worth reading, as (category, type). None = any type.

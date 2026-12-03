@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     eval_judge_daily_limit: int = 18
     eval_judge_minute_limit: int = 4
 
+    # Market data (dados-b3 MCP, no key: 150 queries/day per IP; we stop a bit below).
+    market_provider_url: str = "https://dadosb3.com/mcp"
+    market_timeout_seconds: float = 20.0
+    market_daily_limit: int = 140
+
+    # Agent (/agent): at most this many LLM calls per question; the last one may
+    # only answer (no more tools), so the loop always ends.
+    agent_max_llm_calls: int = 4
+
     # Retrieval for /ask
     rag_candidates: int = 50  # per search (vector and keyword) before fusion
     rag_top_k: int = 8  # passages sent to the LLM (8 x <=400 tokens)

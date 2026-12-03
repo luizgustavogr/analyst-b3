@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Any, Protocol
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel
 
@@ -15,6 +16,10 @@ class LLMNotConfigured(RuntimeError):
 
 class LLMProvider(Protocol):
     model_name: str
+
+    def chat_model(self) -> BaseChatModel:
+        """The chat model, for tool calling (the agent binds its tools to it)."""
+        ...
 
     def structured(self, schema: type[BaseModel]) -> Runnable[Any, dict[str, Any]]:
         """A runnable answering in `schema`. It returns LangChain's include_raw dict:
@@ -36,6 +41,9 @@ class GeminiProvider:
             # quota guard must count each one.
             max_retries=0,
         )
+
+    def chat_model(self) -> BaseChatModel:
+        return self._model
 
     def structured(self, schema: type[BaseModel]) -> Runnable[Any, dict[str, Any]]:
         # json_schema: Gemini's native structured output, validated by pydantic.

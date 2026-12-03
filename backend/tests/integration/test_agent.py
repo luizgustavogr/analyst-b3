@@ -1,0 +1,260 @@
+"""The agent against real Postgres, with a scripted fake LLM (each call's decision is
+fixed in the test) and a fake market provider: no Gemini quota, no network."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.agent import service as agent_service
+from app.core.config import get_settings
+from app.db.models import Company, FinancialStatement, LlmCall, MarketCache, StatementLayout
+from app.llm import quota
+from app.main import app
+from app.market import service as market_service
+
+client = TestClient(app)
+
+
+_ids = iter(range(10_000))
+
+
+def call(name: str, **args) -> dict:
+    # Unique ids, like a real model: LangGraph deduplicates messages by id.
+    return {"name": name, "args": args, "id": f"call-{next(_ids)}", "type": "tool_call"}
+
+
+def ai(*calls: dict) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=list(calls),
+        usage_metadata={"input_tokens": 1000, "output_tokens": 50, "total_tokens": 1050},
+    )
+
+
+class ScriptedModel:
+    """Returns the scripted messages in order and records the tools offered each call."""
+
+    def __init__(self, script: list[AIMessage]):
+        self.script = list(script)
+        self.offered: list[list[str]] = []
+
+    def bind_tools(self, tools, tool_choice=None):
+        names = [t.name for t in tools]
+        model = self
+
+        class Bound:
+            def invoke(self, messages):
+                model.offered.append(names)
+                return model.script.pop(0)
+
+        return Bound()
+
+
+class FakeProvider:
+    model_name = "fake-agent"
+
+    def __init__(self, script):
+        self.model = ScriptedModel(script)
+
+    def chat_model(self):
+        return self.model
+
+
+class FakeMarket:
+    name = "fake-market"
+
+    def __init__(self):
+        self.fetches: list[tuple[str, str]] = []
+
+    def fetch(self, kind, ticker):
+        self.fetches.append((kind, ticker))
+        return {
+            "citacao": "Fonte: teste",
+            "valuation": {"preco": 41.81, "data_preco": "2026-12-02"},
+            "trimestrais": [{"ano": 2026, "trimestre": 3, "pl_ttm": 4.13, "lpa_ttm": 10.89}],
+            "anuais": [{"ano": 2025, "pl": 4.76}],
+        }
+
+
+@pytest.fixture
+def market(monkeypatch) -> FakeMarket:
+    fake = FakeMarket()
+    monkeypatch.setattr(market_service, "get_provider", lambda: fake)
+    return fake
+
+
+def use(monkeypatch, script: list[AIMessage]) -> FakeProvider:
+    provider = FakeProvider(script)
+    monkeypatch.setattr(agent_service, "get_provider", lambda: provider)
+    return provider
+
+
+@pytest.fixture
+def weg(db: Session):
+    c = Company(
+        cvm_code="5410",
+        cnpj="84429695000111",
+        name="WEG SA",
+        tickers=["WEGE3"],
+        statement_layout=StatementLayout.INDUSTRIAL,
+    )
+    db.add(c)
+    db.flush()
+    db.add(
+        FinancialStatement(
+            company_id=c.id,
+            report_type="ITR",
+            statement="DRE",
+            consolidated=True,
+            reference_date=date(2026, 9, 30),
+            period_start=date(2026, 7, 1),
+            period_end=date(2026, 9, 30),
+            account_code="3.11.01",
+            account_name="Lucro",
+            value=Decimal(1_665_222_000),
+        )
+    )
+    db.commit()
+
+
+def ask(question: str) -> dict:
+    r = client.post("/agent", json={"question": question})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_typical_question_costs_two_calls_and_cites_validated_ids(db: Session, weg, monkeypatch):
+    use(
+        monkeypatch,
+        [
+            ai(
+                call(
+                    "metricas_cvm",
+                    empresa="WEG",
+                    metricas=["lucro_liquido_controladores"],
+                    periodo="3T26",
+                )
+            ),
+            ai(
+                call(
+                    "responder",
+                    encontrou=True,
+                    resposta="Lucro de R$ 1,67 bilhão.",
+                    ids=["F1", "F9"],
+                )
+            ),  # F9 was never returned: invented
+        ],
+    )
+
+    body = ask("Quanto a WEG lucrou no 3T26?")
+
+    assert body["llm_calls"] == 2
+    assert body["found"] and body["grounded"]
+    assert [c["id"] for c in body["citations"]] == ["F1"]
+    assert "1665222000" in body["tool_calls"][0]["result"]  # exact value reaches the model
+    calls = db.execute(select(LlmCall.purpose, LlmCall.status)).all()
+    assert calls == [("agent", "ok"), ("agent", "ok")]
+
+
+def test_the_last_allowed_call_can_only_answer(db: Session, weg, monkeypatch):
+    """A model that never wants to stop is offered only `responder` on call 4."""
+    provider = use(
+        monkeypatch,
+        [
+            *[ai(call("buscar_documentos", consulta="lucro")) for _ in range(3)],
+            ai(call("responder", encontrou=False, resposta="Não encontrei.", ids=[])),
+        ],
+    )
+
+    body = ask("lucro da WEG?")
+
+    assert body["llm_calls"] == get_settings().agent_max_llm_calls == 4
+    assert provider.model.offered[-1] == ["responder"]
+    assert "responder" in provider.model.offered[0] and len(provider.model.offered[0]) == 5
+    assert body["found"] is False
+
+
+def test_answer_given_together_with_other_tools_is_ignored(db: Session, weg, monkeypatch):
+    provider = use(
+        monkeypatch,
+        [
+            ai(
+                call("metricas_cvm", empresa="WEG", metricas=["lucro_liquido_controladores"]),
+                call("responder", encontrou=True, resposta="chute", ids=[]),
+            ),
+            ai(call("responder", encontrou=True, resposta="Lucro de R$ 1,67 bilhão.", ids=["F1"])),
+        ],
+    )
+
+    body = ask("lucro da WEG")
+
+    assert body["answer"] == "Lucro de R$ 1,67 bilhão."  # not the blind guess
+    assert len(provider.model.offered) == 2
+
+
+def test_calculator_results_are_citable(db: Session, monkeypatch):
+    use(
+        monkeypatch,
+        [
+            ai(call("calculadora", expressao="1665222000 / 10860809000 * 100")),
+            ai(call("responder", encontrou=True, resposta="Margem de 15,33%.", ids=["C1"])),
+        ],
+    )
+
+    body = ask("margem")
+
+    assert body["citations"][0]["data"]["result"] == pytest.approx(15.3324, abs=1e-4)
+
+
+def test_market_data_is_cached_for_the_day(db: Session, market, monkeypatch):
+    def script():
+        return [
+            ai(call("dados_mercado", empresa_ou_ticker="Petrobras", tipo="multiplos")),
+            ai(call("responder", encontrou=True, resposta="P/L 4,13", ids=["M1"])),
+        ]
+
+    use(monkeypatch, script())
+    first = ask("P/L da Petrobras?")
+    use(monkeypatch, script())
+    ask("P/L da Petrobras?")
+
+    assert market.fetches == [("multiplos", "PETR4")]  # most traded class; fetched once
+    assert first["citations"][0]["data"]["data"]["pl_12m"] == 4.13
+    assert db.scalar(select(func.count()).select_from(MarketCache)) == 1
+
+
+def test_tool_errors_reach_the_model_as_text(db: Session, market, monkeypatch):
+    monkeypatch.setattr(get_settings(), "market_daily_limit", 0)
+    use(
+        monkeypatch,
+        [
+            ai(
+                call("dados_mercado", empresa_ou_ticker="Magazine Luiza", tipo="cotacao"),
+                call("dados_mercado", empresa_ou_ticker="VALE3", tipo="cotacao"),
+            ),
+            ai(call("responder", encontrou=False, resposta="Indisponível.", ids=[])),
+        ],
+    )
+
+    body = ask("cotações")
+
+    results = [c["result"] for c in body["tool_calls"]]
+    assert results[0].startswith("ERRO: 'Magazine Luiza' não é uma empresa")
+    assert results[1].startswith("ERRO: dados de mercado indisponíveis")  # daily limit
+    assert market.fetches == []
+
+
+def test_quota_exhausted_is_a_429(db: Session, monkeypatch):
+    use(monkeypatch, [ai(call("responder", encontrou=False, resposta="x", ids=[]))])
+    monkeypatch.setattr(get_settings(), "llm_daily_limit", 1)
+    monkeypatch.setattr(get_settings(), "gemini_model", "fake-agent")
+    quota.reserve(db, "fake-agent", "ask")
+
+    r = client.post("/agent", json={"question": "lucro?"})
+
+    assert r.status_code == 429
