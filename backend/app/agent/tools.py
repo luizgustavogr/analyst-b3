@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent.calculator import CalculatorError, calculate
+from app.core.config import get_settings
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
 from app.db.session import SessionLocal
@@ -253,6 +254,21 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             func=recorded, name=fn.__name__, args_schema=args, description=description
         )
 
+    market = (
+        # dados-b3's free plan is for personal use; "a service built on the data" needs
+        # its enterprise plan. MARKET_DATA_ENABLED=false takes the tool out of the agent
+        # (e.g. before publishing the project for other people).
+        [
+            tool(
+                dados_mercado,
+                MarketArgs,
+                "Dados de mercado de fim de dia (fonte: dados-b3, a partir do COTAHIST da B3): "
+                "cotação, múltiplos (P/L, P/VP, EV/EBITDA) e dividendos.",
+            )
+        ]
+        if get_settings().market_data_enabled
+        else []
+    )
     return [
         tool(
             buscar_documentos,
@@ -267,12 +283,7 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             "Números exatos das demonstrações financeiras enviadas à CVM (DFP/ITR), por "
             f"empresa e período. Métricas disponíveis: {metric_list}.",
         ),
-        tool(
-            dados_mercado,
-            MarketArgs,
-            "Dados de mercado de fim de dia (fonte: dados-b3, a partir do COTAHIST da B3): "
-            "cotação, múltiplos (P/L, P/VP, EV/EBITDA) e dividendos.",
-        ),
+        *market,
         tool(
             calculadora,
             CalcArgs,

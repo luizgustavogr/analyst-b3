@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     market_provider_url: str = "https://dadosb3.com/mcp"
     market_timeout_seconds: float = 20.0
     market_daily_limit: int = 140
+    # dados-b3's free plan is for personal use ("montar um serviço sobre os dados pede
+    # o Plano Empresarial"). Set to false before publishing the project for other people.
+    market_data_enabled: bool = True
 
     # Agent (/agent): at most this many LLM calls per question; the last one may
     # only answer (no more tools), so the loop always ends.
