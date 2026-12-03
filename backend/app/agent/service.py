@@ -32,6 +32,12 @@ class ToolCallOut(BaseModel):
     ms: int
 
 
+MARKET_DISCLAIMER = (
+    "Dados de mercado: dados-b3, projeto independente, sem vínculo com a B3 ou a CVM "
+    "(fim de dia; fonte: COTAHIST da B3 e arquivos da CVM). Não é recomendação de investimento."
+)
+
+
 class AgentResult(BaseModel):
     question: str
     answer: str
@@ -45,6 +51,8 @@ class AgentResult(BaseModel):
     output_tokens: int
     model: str
     elapsed_ms: int
+    # Shown with the answer whenever it relies on that kind of source.
+    disclaimers: list[str] = []
 
 
 def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult:
@@ -83,4 +91,7 @@ def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult
         output_tokens=state["output_tokens"],
         model=provider.model_name,
         elapsed_ms=int((time.monotonic() - started) * 1000),
+        disclaimers=(
+            [MARKET_DISCLAIMER] if any(registry.sources[i].kind == "market" for i in cited) else []
+        ),
     )

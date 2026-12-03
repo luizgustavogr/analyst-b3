@@ -285,3 +285,45 @@ def test_parallel_tool_calls_run_safely(db: Session, weg, market, monkeypatch):
 
     assert not any(c["result"].startswith("ERRO") for c in body["tool_calls"])
     assert {c["id"] for c in body["citations"]} == {"F1", "M1", "M2"}  # unique ids
+
+
+def test_answers_using_market_data_carry_the_providers_disclaimer(db: Session, market, monkeypatch):
+    use(
+        monkeypatch,
+        [
+            ai(call("dados_mercado", empresa_ou_ticker="PETR4", tipo="multiplos")),
+            ai(call("responder", encontrou=True, resposta="P/L 4,13", ids=["M1"])),
+        ],
+    )
+
+    body = ask("P/L da Petrobras?")
+
+    assert body["disclaimers"] and "sem vínculo com a B3" in body["disclaimers"][0]
+
+
+def test_answers_without_market_data_have_no_disclaimer(db: Session, weg, monkeypatch):
+    use(
+        monkeypatch,
+        [
+            ai(call("metricas_cvm", empresa="WEG", metricas=["lucro_liquido_controladores"])),
+            ai(call("responder", encontrou=True, resposta="Lucro de R$ 1,67 bilhão.", ids=["F1"])),
+        ],
+    )
+
+    assert ask("lucro da WEG")["disclaimers"] == []
+
+
+def test_market_data_can_be_switched_off(db: Session, monkeypatch):
+    """For publishing the project to other people: dados-b3's free plan is personal use."""
+    monkeypatch.setattr(get_settings(), "market_data_enabled", False)
+    provider = use(
+        monkeypatch,
+        [
+            ai(call("responder", encontrou=False, resposta="Sem dados de mercado.", ids=[])),
+        ],
+    )
+
+    ask("P/L da Petrobras?")
+
+    assert "dados_mercado" not in provider.model.offered[0]
+    assert "metricas_cvm" in provider.model.offered[0]

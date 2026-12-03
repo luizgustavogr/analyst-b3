@@ -190,6 +190,13 @@ A typical question costs 2 Gemini calls; the cap is `AGENT_MAX_LLM_CALLS=4`, enf
 ids, as in `/ask`) and the time of each LLM call. Market data is end of day and limited to the
 covered companies.
 
+**dados-b3 terms:** its free plan is for personal use (queries, analysis, backtests); "montar um
+serviço sobre os dados" (building a service on the data) requires its enterprise plan. Running this
+project on your own machine fits personal use. **Before publishing it for other people, set
+`MARKET_DATA_ENABLED=false`**: the market tool leaves the agent and everything else keeps working.
+Answers that use market data carry dados-b3's disclaimer (independent project, not affiliated with
+B3 or CVM, not investment advice).
+
 ## Evaluation
 
 30 labeled questions ([`backend/eval/questions.yaml`](backend/eval/questions.yaml)), scored layer
