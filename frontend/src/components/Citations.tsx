@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { pdfUrl } from "../api/client";
 import type { AgentCitation, FactCitation, PassageCitation } from "../api/types";
 import { formatDate } from "../lib/format";
+import { cvmUrl } from "../lib/urls";
 
 /** Every source card: an anchor the answer's citation buttons jump to. */
 function SourceCard({ id, children }: { id?: string; children: ReactNode }) {
@@ -22,6 +23,7 @@ function SourceCard({ id, children }: { id?: string; children: ReactNode }) {
 }
 
 export function PassageCard({ p }: { p: Omit<PassageCitation, "id"> & { id?: string } }) {
+  const original = cvmUrl(p.source_url); // null: not a CVM link, so no link at all
   return (
     <SourceCard id={p.id}>
       <div className="pr-10 font-medium text-ink">
@@ -41,9 +43,11 @@ export function PassageCard({ p }: { p: Omit<PassageCitation, "id"> & { id?: str
         >
           Abrir na p. {p.pages.split("-")[0]}
         </a>
-        <a className="link text-muted" href={p.source_url} target="_blank" rel="noreferrer">
-          Original na CVM
-        </a>
+        {original && (
+          <a className="link text-muted" href={original} target="_blank" rel="noreferrer">
+            Original na CVM
+          </a>
+        )}
       </div>
     </SourceCard>
   );

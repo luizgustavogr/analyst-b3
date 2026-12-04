@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
+from app.cvm.client import is_cvm_url
 from app.cvm.scope import normalize_cvm_code, wants_ipe
 
 
@@ -60,6 +61,10 @@ def parse_ipe(lines: Iterable[str], cvm_codes: set[str]) -> list[Filing]:
     for row in csv.DictReader(lines, delimiter=";"):
         code = normalize_cvm_code(row["Codigo_CVM"])
         if code not in cvm_codes or not wants_ipe(row["Categoria"], row["Tipo"]):
+            continue
+        # The link is stored, shown to users ("Original na CVM") and downloaded by
+        # the worker: one outside CVM's HTTPS hosts never gets in.
+        if not is_cvm_url(row["Link_Download"]):
             continue
         source_id = _sequence_number(row["Link_Download"])
         # Some rows have no reference date; the delivery date is the closest substitute.
