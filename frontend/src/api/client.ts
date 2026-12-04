@@ -45,7 +45,9 @@ export const api = {
   ask: (question: string) => post<AskResult>("/ask", { question }),
   usage: () => request<Usage>("/usage"),
   summary: () => request<StatusCount[]>("/documents/summary"),
-  jobs: () => request<Job[]>("/jobs?limit=10"),
+  /** With the admin token, failed jobs also carry their error detail. */
+  jobs: (token?: string) =>
+    request<Job[]>("/jobs?limit=10", token ? { headers: { "X-Admin-Token": token } } : undefined),
   ingest: (years: number[], token: string) =>
     post<{ job_id: string }>("/ingest", { years }, token),
   retryFailed: (token: string) =>

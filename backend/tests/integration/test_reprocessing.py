@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import Company, Document, DocumentStatus
+from app.db.models import Company, Document, DocumentStatus, IngestionJob, JobStatus
 from app.main import app
 from app.workers import collect, dlq
 from tests.conftest import ADMIN_HEADERS
@@ -66,6 +66,44 @@ def test_list_documents_filters_by_status_and_ticker(db: Session):
     assert sorted(d["status"] for d in failed) == ["failed", "failed", "failed"]
     assert failed[0]["company"] == "PETR3"
     assert other_company == []
+
+
+PUBLIC = TestClient(app)  # a visitor: no token
+WRONG_TOKEN = TestClient(app, headers={"X-Admin-Token": "not-the-token"})
+
+
+def test_error_detail_is_for_the_operator_only(db: Session):
+    """The raw error can name internal hosts, tables and row contents."""
+    make_documents(db)
+    failed = {"status": "failed"}
+
+    as_admin = client.get("/documents", params=failed).json()
+    as_public = PUBLIC.get("/documents", params=failed).json()
+    as_guess = WRONG_TOKEN.get("/documents", params=failed)
+
+    assert {d["error"] for d in as_admin} == {"boom"}
+    assert {d["error"] for d in as_public} == {None}
+    # A wrong token is not refused (it would tell a guesser nothing new): public view.
+    assert as_guess.status_code == 200
+    assert {d["error"] for d in as_guess.json()} == {None}
+    # What is public stays public: the status and which stage failed.
+    assert {d["status"] for d in as_public} == {"failed"}
+
+
+def test_job_error_detail_is_for_the_operator_only(db: Session):
+    job = IngestionJob(
+        job_type="collect",
+        status=JobStatus.FAILED,
+        payload={"years": [2026]},
+        error="OperationalError('connection to server at \"172.30.250.4\" failed')",
+    )
+    db.add(job)
+    db.commit()
+
+    assert client.get(f"/jobs/{job.id}").json()["error"].startswith("OperationalError")
+    assert PUBLIC.get(f"/jobs/{job.id}").json()["error"] is None
+    assert WRONG_TOKEN.get("/jobs").json()[0]["error"] is None
+    assert PUBLIC.get("/jobs").json()[0]["status"] == "failed"
 
 
 def test_retry_puts_a_failed_download_back_in_the_queue(db: Session, published):
