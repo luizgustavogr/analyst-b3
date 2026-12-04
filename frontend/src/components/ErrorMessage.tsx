@@ -1,6 +1,7 @@
 import { errorText } from "../lib/errors";
 
-export function ErrorMessage({ error }: { error: unknown }) {
+/** limitOf: what a 429 ran out of ("perguntas" by default; the forum says "publicações"). */
+export function ErrorMessage({ error, limitOf }: { error: unknown; limitOf?: string }) {
   return (
     <div
       role="alert"
@@ -9,7 +10,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
       <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
         <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v5m0 3h.01" strokeLinecap="round" />
       </svg>
-      {errorText(error)}
+      {errorText(error, limitOf)}
     </div>
   );
 }

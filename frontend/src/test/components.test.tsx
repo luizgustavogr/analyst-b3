@@ -451,3 +451,56 @@ describe("slash commands", () => {
     expect(field).toHaveValue("/");
   });
 });
+
+describe("forum", () => {
+  const topic = {
+    id: 7,
+    created_at: "2026-12-04T12:00:00Z",
+    last_activity_at: "2026-12-04T12:00:00Z",
+    title: "Dúvida sobre o 4T",
+    nickname: "ana",
+    ticker: "PETR4",
+    reply_count: 2,
+    solved: true,
+    hidden: false,
+    body: '<img src=x onerror="alert(1)"> veja https://phishing.example',
+    solution_reply_id: 2,
+    replies: [
+      { id: 1, created_at: "2026-12-04T12:01:00Z", nickname: null, body: null, is_staff: false, hidden: true },
+      { id: 2, created_at: "2026-12-04T12:02:00Z", nickname: "Luiz", body: "É DFP menos ITR.", is_staff: true, hidden: false },
+    ],
+  };
+
+  it("shows a post as plain text: no HTML, no clickable link", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(topic), { headers: { "Content-Type": "application/json" } })));
+    const { MemoryRouter, Route, Routes } = await import("react-router");
+    const { ForumTopicPage } = await import("../pages/ForumTopicPage");
+    renderWithClient(
+      <MemoryRouter initialEntries={["/forum/7"]}>
+        <Routes>
+          <Route path="/forum/:id" element={<ForumTopicPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    // The markup is on screen as characters; no <img> was created from it.
+    expect(await screen.findByText(/<img src=x onerror="alert\(1\)">/)).toBeInTheDocument();
+    expect(document.querySelector("article img")).toBeNull();
+    expect(screen.queryByRole("link", { name: /phishing/ })).toBeNull();
+
+    // A hidden reply keeps its place without its text; the team's reply has its badge.
+    expect(screen.getByText("Resposta removida pela moderação.")).toBeInTheDocument();
+    expect(screen.getByText("Equipe")).toBeInTheDocument();
+    expect(screen.getByText("✓ solução")).toBeInTheDocument();
+  });
+
+  it("a refused post says why, and the forum's limit names posts", async () => {
+    const { apiError } = await import("../api/client");
+    const refused = await apiError(
+      new Response(JSON.stringify({ detail: [{ msg: "Value error, apelido reservado à equipe" }] }), { status: 422 }),
+    );
+    expect(errorText(refused)).toBe("apelido reservado à equipe");
+    expect(errorText(new ApiError(429, "limite", 600), "publicações")).toBe(
+      "Limite de publicações atingido. Tente de novo em 10 min.",
+    );
+  });
+});

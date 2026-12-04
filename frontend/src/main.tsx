@@ -6,6 +6,8 @@ import { Layout } from "./components/Layout";
 import { AskSessionProvider } from "./components/AskSessionProvider";
 import "./index.css";
 import { AskPage } from "./pages/AskPage";
+import { ForumPage } from "./pages/ForumPage";
+import { ForumTopicPage } from "./pages/ForumTopicPage";
 import { HomePage } from "./pages/HomePage";
 import { OpsPage } from "./pages/OpsPage";
 
@@ -24,6 +26,8 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="perguntas" element={<AskPage />} />
+            <Route path="forum" element={<ForumPage />} />
+            <Route path="forum/:id" element={<ForumTopicPage />} />
             <Route path="operacao" element={<OpsPage />} />
           </Route>
         </Routes>

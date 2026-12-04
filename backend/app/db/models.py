@@ -324,6 +324,9 @@ class ClientRequest(Base):
     )
     client: Mapped[str] = mapped_column(String(50))  # IPv4, or the IPv6 /64
     route: Mapped[str] = mapped_column(String(30))  # e.g. "/agent/stream"
+    # Which allowance the request counts against: "llm" (questions) or "forum"
+    # (posts). Each has its own daily limit, so posting doesn't use up questions.
+    bucket: Mapped[str] = mapped_column(String(10), server_default="llm")
 
 
 class MarketCache(Base):
@@ -339,3 +342,77 @@ class MarketCache(Base):
     fetched_on: Mapped[date]
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class ForumTopic(Base):
+    """A question in the forum. Anonymous: a nickname, never an address or account.
+
+    Published at once; hidden when enough people report it or the operator hides it
+    (app/api/forum.py). Hidden topics stay in the table, so the operator can restore one.
+    """
+
+    __tablename__ = "forum_topics"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Bumped by each reply: the list shows the liveliest topics first.
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    title: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(Text)
+    nickname: Mapped[str] = mapped_column(String(30))
+    ticker: Mapped[str | None] = mapped_column(String(12), index=True)  # None: "Geral"
+    hidden: Mapped[bool] = mapped_column(server_default=text("false"))
+    reports: Mapped[int] = mapped_column(server_default=text("0"))
+    reply_count: Mapped[int] = mapped_column(server_default=text("0"))
+    # The reply the operator marked as the answer. use_alter: the two tables point
+    # at each other, so this key is added after both exist.
+    solution_reply_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("forum_replies.id", ondelete="SET NULL", use_alter=True),
+    )
+
+    replies: Mapped[list["ForumReply"]] = relationship(
+        back_populates="topic",
+        order_by="ForumReply.id",
+        foreign_keys="ForumReply.topic_id",
+        cascade="all, delete-orphan",
+    )
+
+
+class ForumReply(Base):
+    __tablename__ = "forum_replies"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("forum_topics.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    body: Mapped[str] = mapped_column(Text)
+    nickname: Mapped[str] = mapped_column(String(30))
+    # Written with the admin token: shown with the "Equipe" badge.
+    is_staff: Mapped[bool] = mapped_column(server_default=text("false"))
+    hidden: Mapped[bool] = mapped_column(server_default=text("false"))
+    reports: Mapped[int] = mapped_column(server_default=text("0"))
+
+    topic: Mapped[ForumTopic] = relationship(back_populates="replies", foreign_keys=[topic_id])
+
+
+class ForumReport(Base):
+    """One report per client per post, so one person can't hide a post alone.
+
+    The client address is personal data and is only needed while a report can
+    still matter: rows older than 30 days are deleted (app/api/forum.py).
+    """
+
+    __tablename__ = "forum_reports"
+    __table_args__ = (UniqueConstraint("kind", "target_id", "client"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))  # "topic" or "reply"
+    target_id: Mapped[int] = mapped_column(BigInteger)
+    client: Mapped[str] = mapped_column(String(50))

@@ -122,3 +122,43 @@ export interface CompanySummary {
   latest_filing: string | null;
   latest_period: string | null;
 }
+
+// Fórum de dúvidas (backend/app/api/forum.py).
+export interface ForumTopicSummary {
+  id: number;
+  created_at: string;
+  last_activity_at: string;
+  title: string;
+  nickname: string;
+  ticker: string | null; // null: "Geral"
+  reply_count: number;
+  solved: boolean;
+  hidden: boolean; // only ever true for the operator
+}
+
+export interface ForumReply {
+  id: number;
+  created_at: string;
+  nickname: string | null; // null: hidden by moderation (public view)
+  body: string | null;
+  is_staff: boolean;
+  hidden: boolean;
+}
+
+export interface ForumTopic extends ForumTopicSummary {
+  body: string;
+  solution_reply_id: number | null;
+  replies: ForumReply[];
+}
+
+export interface ForumPage {
+  topics: ForumTopicSummary[];
+  total: number;
+}
+
+export interface NewTopic {
+  title: string;
+  body: string;
+  nickname: string;
+  ticker: string | null;
+}

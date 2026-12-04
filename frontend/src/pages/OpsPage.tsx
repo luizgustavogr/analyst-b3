@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { Job, PanelStatus } from "../api/types";
 import { ErrorMessage } from "../components/ErrorMessage";
+import { ADMIN_TOKEN_KEY } from "../lib/adminToken";
 import { Legend, PipelineChart } from "../components/PipelineChart";
 import { Bone } from "../components/Skeleton";
 import { QuotaTile, StatTile } from "../components/StatTile";
@@ -31,15 +32,14 @@ const STATUS_HINTS: Record<PanelStatus, string> = {
   superseded: "Versão antiga, substituída por um reenvio à CVM: só a mais recente é lida",
   archived: "Tipo guardado mas não processado (apresentações: muitos slides, pouco texto)",
 };
-const TOKEN_KEY = "analista-b3-admin-token";
 
 /** The admin token lives in sessionStorage: it is gone when the tab closes. */
 function useAdminToken() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "");
+  const [token, setToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) ?? "");
   return [
     token,
     (value: string) => {
-      sessionStorage.setItem(TOKEN_KEY, value);
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, value);
       setToken(value);
     },
   ] as const;
