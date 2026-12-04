@@ -6,14 +6,15 @@ command `python -m app.workers.dlq`.
 """
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
-from sqlalchemy import any_, func, select
+from sqlalchemy import any_, select, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.security import require_admin
+from app.cvm.scope import PARSED_DOC_TYPES
 from app.db.models import Company, Document, DocumentStatus
 from app.db.session import get_db
 from app.storage.s3 import get_storage
@@ -104,9 +105,16 @@ def retry(document_id: int, db: DbSession) -> DocumentOut:
     return DocumentOut.of(doc)
 
 
+# Besides the real statuses, the panel tells apart two kinds of document that stay
+# put on purpose, so "downloaded" only means "waiting to be parsed":
+# - superseded: an older version, replaced by a resubmission (only the latest is read);
+# - archived: a type we store but don't parse (analyst presentations, see scope.py).
+PanelStatus = DocumentStatus | Literal["superseded", "archived"]
+
+
 class StatusCount(BaseModel):
     doc_type: str
-    status: DocumentStatus
+    status: PanelStatus
     count: int
 
 
@@ -114,9 +122,25 @@ class StatusCount(BaseModel):
 def summary(db: DbSession) -> list[StatusCount]:
     """How many documents are at each pipeline stage, by type (the operations panel)."""
     rows = db.execute(
-        select(Document.doc_type, Document.status, func.count())
-        .group_by(Document.doc_type, Document.status)
-        .order_by(Document.doc_type, Document.status)
+        text(
+            """
+            WITH staged AS (
+                SELECT d.doc_type,
+                       CASE
+                           WHEN d.status NOT IN ('duplicate', 'failed')
+                                AND s.id IS NULL THEN 'superseded'
+                           WHEN d.status = 'downloaded'
+                                AND d.doc_type <> ALL(:parsed) THEN 'archived'
+                           ELSE d.status
+                       END AS stage
+                FROM documents d
+                LEFT JOIN searchable_documents s ON s.id = d.id
+            )
+            SELECT doc_type, stage, count(*) FROM staged
+            GROUP BY doc_type, stage ORDER BY doc_type, stage
+            """
+        ),
+        {"parsed": sorted(PARSED_DOC_TYPES)},
     ).all()
     return [StatusCount(doc_type=t, status=s, count=n) for t, s, n in rows]
 

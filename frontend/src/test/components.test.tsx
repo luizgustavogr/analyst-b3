@@ -110,3 +110,46 @@ describe("AskPage agent mode", () => {
     expect(screen.getByText("Cotações com atraso.")).toBeInTheDocument();
   });
 });
+
+describe("OpsPage", () => {
+  it("shows documents left alone on purpose in their own columns", async () => {
+    const { OpsPage } = await import("../pages/OpsPage");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith("/documents/summary")
+            ? Response.json([
+                { doc_type: "Press-release", status: "embedded", count: 32 },
+                { doc_type: "Press-release", status: "superseded", count: 8 },
+                { doc_type: "Apresentações", status: "archived", count: 100 },
+              ])
+            : Response.json([
+                {
+                  id: "1",
+                  job_type: "collect",
+                  status: "succeeded",
+                  payload: { years: [2026], result: { downloads_queued: 3 } },
+                  attempts: 1,
+                  error: null,
+                  created_at: "2026-12-03T12:00:00Z",
+                  started_at: null,
+                  finished_at: null,
+                },
+              ]),
+        ),
+      ),
+    );
+
+    renderWithClient(<OpsPage />);
+
+    const archived = await screen.findByRole("row", { name: /Apresentações/ });
+    expect(archived).toHaveTextContent("100");
+    expect(screen.getByRole("columnheader", { name: "Só arquivado" })).toHaveAttribute(
+      "title",
+      expect.stringContaining("não processado"),
+    );
+    expect(screen.getByRole("row", { name: /Press-release/ })).toHaveTextContent("8");
+    expect(await screen.findByText("downloads: 3")).toBeInTheDocument();
+  });
+});

@@ -1,11 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
-import type { DocumentStatus, Job } from "../api/types";
+import type { Job, PanelStatus } from "../api/types";
 import { ErrorMessage } from "../components/ErrorMessage";
-import { STATUS_LABELS, formatDateTime } from "../lib/format";
+import { JOB_RESULT_LABELS, STATUS_LABELS, formatDateTime } from "../lib/format";
 
-const STATUSES: DocumentStatus[] = ["pending", "downloaded", "parsed", "embedded", "failed", "duplicate"];
+const STATUSES: PanelStatus[] = [
+  "pending",
+  "downloaded",
+  "parsed",
+  "embedded",
+  "failed",
+  "duplicate",
+  "superseded",
+  "archived",
+];
+
+// What each column means, shown on hover.
+const STATUS_HINTS: Record<PanelStatus, string> = {
+  pending: "Listado na CVM, PDF ainda não baixado",
+  downloaded: "PDF guardado, esperando o parsing",
+  parsed: "Dividido em trechos, esperando os embeddings",
+  embedded: "Entra nas buscas das respostas",
+  failed: "Parou com erro: use Reprocessar falhas",
+  duplicate: "Mesmo arquivo de outro documento: não é processado de novo",
+  superseded: "Versão antiga, substituída por um reenvio à CVM: só a mais recente é lida",
+  archived: "Tipo guardado mas não processado (apresentações: muitos slides, pouco texto)",
+};
 const TOKEN_KEY = "analista-b3-admin-token";
 
 /** The admin token lives in sessionStorage: it is gone when the tab closes. */
@@ -32,7 +53,7 @@ function JobRow({ job }: { job: Job }) {
           ? job.error.slice(0, 120)
           : result
             ? Object.entries(result)
-                .map(([k, v]) => `${k.replaceAll("_", " ")}: ${v}`)
+                .map(([k, v]) => `${JOB_RESULT_LABELS[k] ?? k}: ${v}`)
                 .join(" · ")
             : ""}
       </td>
@@ -81,7 +102,7 @@ export function OpsPage() {
               <tr>
                 <th className="px-3 py-2">Tipo</th>
                 {STATUSES.map((s) => (
-                  <th key={s} className="px-3 py-2 text-right">
+                  <th key={s} className="px-3 py-2 text-right" title={STATUS_HINTS[s]}>
                     {STATUS_LABELS[s]}
                   </th>
                 ))}
@@ -104,6 +125,10 @@ export function OpsPage() {
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-xs text-slate-500">
+          “Versão antiga” e “Só arquivado” ficam paradas de propósito; as demais colunas antes de
+          “Pesquisável” ainda vão andar. Passe o mouse nos títulos para ver o que cada uma significa.
+        </p>
       </section>
 
       <section className="space-y-3">
