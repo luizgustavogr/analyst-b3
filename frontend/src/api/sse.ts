@@ -1,4 +1,4 @@
-import { API, ApiError } from "./client";
+import { API, ApiError, apiError } from "./client";
 import type { AgentEvent } from "./types";
 
 /**
@@ -46,9 +46,9 @@ export async function streamAgent(
     body: JSON.stringify({ question }),
     signal,
   });
-  if (!response.ok || !response.body) {
-    throw new ApiError(response.status, response.statusText);
-  }
+  // Refusals before the stream starts (e.g. the per-client limit) are plain HTTP errors.
+  if (!response.ok) throw await apiError(response);
+  if (!response.body) throw new ApiError(response.status, response.statusText);
   for await (const { event, data } of parseSse(response.body)) {
     const payload = JSON.parse(data);
     // The SSE event name is the type; the error payload doesn't repeat it.

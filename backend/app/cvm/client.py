@@ -9,6 +9,36 @@ from app.core.config import Settings
 # Status codes worth trying again: rate limiting and server-side failures.
 _TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
 
+# The only hosts this client talks to: CVM's (dados.cvm.gov.br, www.rad.cvm.gov.br).
+CVM_DOMAIN = "cvm.gov.br"
+
+
+class NotCvmUrl(ValueError):
+    """A URL outside CVM's HTTPS hosts: never requested."""
+
+
+def is_cvm_url(url: str | httpx.URL) -> bool:
+    """HTTPS on cvm.gov.br or one of its subdomains.
+
+    The PDF links come from a file we download (the IPE index), and the worker
+    requests whatever they say. Without this check, one bad link could point the
+    worker at our own network (http://seaweedfs:8333, http://api:8000): SSRF.
+    The dot matters: "evilcvm.gov.br".endswith("cvm.gov.br") is True.
+    """
+    try:
+        parsed = httpx.URL(str(url))
+    except httpx.InvalidURL:
+        return False
+    host = parsed.host.lower()
+    return parsed.scheme == "https" and (host == CVM_DOMAIN or host.endswith(f".{CVM_DOMAIN}"))
+
+
+def _only_cvm(request: httpx.Request) -> None:
+    # A request hook runs before EVERY request, redirects included: a CVM URL
+    # that redirects elsewhere is stopped before the second request goes out.
+    if not is_cvm_url(request.url):
+        raise NotCvmUrl(f"not a CVM URL: {request.url}")
+
 
 def registry_url(settings: Settings) -> str:
     return f"{settings.cvm_base_url}/CAD/DADOS/cad_cia_aberta.csv"
@@ -40,6 +70,7 @@ class CvmClient:
             timeout=settings.cvm_http_timeout_seconds,
             follow_redirects=True,
             headers={"User-Agent": "analista-b3/0.1 (CVM open data collector)"},
+            event_hooks={"request": [_only_cvm]},
         )
 
     def __enter__(self) -> "CvmClient":

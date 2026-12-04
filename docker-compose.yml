@@ -1,14 +1,22 @@
 name: analista-b3
 
+# Ports: only "web" is published to the network. Every other port is bound to
+# 127.0.0.1, so it is reachable from this machine only. A bare "5432:5432" means
+# 0.0.0.0, every interface, and on Linux Docker writes its own iptables rules
+# ahead of ufw's: a firewall that "denies 5432" would not close it.
+# Passwords have no default: compose refuses to start until .env sets them.
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      # POSTGRES_HOST_PORT: another port on this machine, if 5432 is taken (e.g. a
+      # PostgreSQL installed directly on it). Containers always use postgres:5432.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,10 +31,10 @@ services:
       # The default "guest" user only accepts connections from localhost,
       # so other containers need a dedicated user.
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
     ports:
-      - "5672:5672"   # AMQP (used by the API and the workers)
-      - "15672:15672" # management UI: http://localhost:15672
+      - "127.0.0.1:5672:5672"   # AMQP (used by the API and the workers)
+      - "127.0.0.1:15672:15672" # management UI: http://localhost:15672
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -41,7 +49,7 @@ services:
     image: chrislusf/seaweedfs:latest
     environment:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
     # Writes the S3 credentials file from the env vars, then starts the server.
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -50,7 +58,7 @@ services:
         "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json &&
         exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json
     ports:
-      - "8333:8333" # S3 API
+      - "127.0.0.1:8333:8333" # S3 API
     volumes:
       - seaweedfs_data:/data
 
@@ -78,8 +86,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
       S3_ENDPOINT_URL: http://seaweedfs:8333
+      # Uvicorn takes the client IP from X-Forwarded-For only on requests from this
+      # address: our nginx (the "web" service). From anywhere else the header is
+      # ignored, so nobody can claim another IP to get around the per-client limit.
+      FORWARDED_ALLOW_IPS: 172.30.250.10
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000" # docs and curl from this machine; the public entry is web
     volumes:
       # The e5 model (~1.1 GB) for question embeddings: downloaded once, not on every rebuild.
       - hf_cache:/home/app/.cache/huggingface
@@ -203,7 +215,11 @@ services:
   web:
     build: ./frontend
     ports:
-      - "8080:80"
+      - "8080:80" # the one public port
+    networks:
+      default:
+        # Fixed, so the API can trust X-Forwarded-For from this address only.
+        ipv4_address: 172.30.250.10
     depends_on:
       - api
 
@@ -217,13 +233,21 @@ services:
     environment:
       API_PROXY_TARGET: http://api:8000
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ./frontend:/app
       # Container's own node_modules, so it never mixes with the host's.
       - /app/node_modules
     depends_on:
       - api
+
+# A fixed subnet, so "web" can have a fixed address (see FORWARDED_ALLOW_IPS).
+# If it clashes with a network on your machine, change both here and above.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
 
 volumes:
   postgres_data:

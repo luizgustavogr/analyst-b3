@@ -43,7 +43,10 @@ IPE_HEADER = (
     "CNPJ_Companhia;Nome_Companhia;Codigo_CVM;Data_Referencia;Categoria;Tipo;Especie;Assunto;"
     "Data_Entrega;Tipo_Apresentacao;Protocolo_Entrega;Versao;Link_Download"
 )
-LINK = "https://rad.example/download?numProtocolo=1&numSequencia={seq}&numVersao={version}"
+LINK = (
+    "https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx"
+    "?numProtocolo=1&numSequencia={seq}&numVersao={version}"
+)
 
 
 def ipe_row(seq: int, version: int = 1, subject: str = "Desempenho 1T26", kind: str = "release"):

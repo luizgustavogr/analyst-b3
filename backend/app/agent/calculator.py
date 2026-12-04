@@ -6,6 +6,7 @@ attributes can ever run, whatever text the model sends.
 """
 
 import ast
+import math
 import operator
 
 _BINARY = {
@@ -47,6 +48,12 @@ def calculate(expression: str) -> float:
     except SyntaxError as exc:
         raise CalculatorError(f"invalid expression: {expression!r}") from exc
     try:
-        return _eval(tree.body)
+        value = _eval(tree.body)
     except ZeroDivisionError as exc:
         raise CalculatorError("division by zero") from exc
+    except OverflowError as exc:  # "1e308 ** 2": float pow raises instead of giving inf
+        raise CalculatorError("result too large") from exc
+    # "1e308 * 10" gives inf and "inf - inf" nan without raising: neither is an answer.
+    if not math.isfinite(value):
+        raise CalculatorError("result too large")
+    return value

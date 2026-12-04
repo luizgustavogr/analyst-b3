@@ -310,6 +310,22 @@ class LlmCall(Base):
     output_tokens: Mapped[int | None]
 
 
+class ClientRequest(Base):
+    """One row per question a client asked: the per-client daily limit counts them
+    (see app/api/limits.py). Rows are kept for two days only: an IP address is
+    personal data, and older rows are useless to the limit."""
+
+    __tablename__ = "client_requests"
+    __table_args__ = (Index("ix_client_requests_client_created_at", "client", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    client: Mapped[str] = mapped_column(String(50))  # IPv4, or the IPv6 /64
+    route: Mapped[str] = mapped_column(String(30))  # e.g. "/agent/stream"
+
+
 class MarketCache(Base):
     """A market data response kept for the day (see app/market/cache.py)."""
 

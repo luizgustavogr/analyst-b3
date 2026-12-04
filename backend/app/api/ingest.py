@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.security import require_admin
+from app.api.security import IsAdmin, require_admin
 from app.db.models import IngestionJob, JobStatus
 from app.db.session import get_db
 from app.workers.dispatch import default_years, start_collection
@@ -60,6 +60,13 @@ class JobOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @classmethod
+    def of(cls, job: IngestionJob, show_error: bool) -> "JobOut":
+        """`error` holds the raw exception, which can name internal hosts and
+        services: only the operator sees it. The status stays public."""
+        out = cls.model_validate(job)
+        return out if show_error else out.model_copy(update={"error": None})
+
 
 @router.post("/ingest", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_admin)])
 def ingest(db: DbSession, request: IngestRequest | None = None) -> dict[str, str]:
@@ -74,17 +81,19 @@ def ingest(db: DbSession, request: IngestRequest | None = None) -> dict[str, str
 
 
 @router.get("/jobs")
-def list_jobs(db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[JobOut]:
+def list_jobs(
+    db: DbSession, admin: IsAdmin, limit: Annotated[int, Query(ge=1, le=100)] = 20
+) -> list[JobOut]:
     """The most recent jobs first (the operations panel)."""
     jobs = db.scalars(
         select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(limit)
     ).all()
-    return [JobOut.model_validate(j) for j in jobs]
+    return [JobOut.of(j, show_error=admin) for j in jobs]
 
 
 @router.get("/jobs/{job_id}")
-def get_job(job_id: UUID, db: DbSession) -> JobOut:
+def get_job(job_id: UUID, db: DbSession, admin: IsAdmin) -> JobOut:
     job = db.get(IngestionJob, job_id)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
-    return JobOut.model_validate(job)
+    return JobOut.of(job, show_error=admin)

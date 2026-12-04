@@ -1,7 +1,8 @@
 """Questions answered from CVM documents, with citations.
 
 POST /ask answers synchronously (one LLM call at most); GET /usage shows how
-much of the free-tier LLM quota is left today.
+much of the free-tier LLM quota is left today. Every route that calls the LLM
+counts against the client's daily limit first (app/api/limits.py).
 """
 
 import json
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agent.service import AgentResult, agent_events, run_agent
+from app.api.limits import limit_client
 from app.core.logging import get_logger
 from app.db.session import SessionLocal, get_db
 from app.llm import quota
@@ -42,7 +44,7 @@ class UsageOut(BaseModel):
     resets_at: datetime
 
 
-@router.post("/ask")
+@router.post("/ask", dependencies=[Depends(limit_client)])
 def ask(request: AskRequest, db: DbSession) -> AskResult:
     try:
         return answer_question(db, request.question.strip())
@@ -71,7 +73,7 @@ def get_usage(db: DbSession) -> UsageOut:
     )
 
 
-@router.post("/agent")
+@router.post("/agent", dependencies=[Depends(limit_client)])
 def agent(request: AskRequest, db: DbSession) -> AgentResult:
     """Research agent: prices, multiples, calculations and multi-step questions.
     Costs 2 LLM calls on a typical question, at most AGENT_MAX_LLM_CALLS (4)."""
@@ -94,7 +96,7 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 
-@router.post("/agent/stream")
+@router.post("/agent/stream", dependencies=[Depends(limit_client)])
 def agent_stream(request: AskRequest) -> StreamingResponse:
     """The agent's steps as Server-Sent Events, as they happen, ending with an `answer`
     event that carries the same result /agent returns.

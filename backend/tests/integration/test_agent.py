@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agent import service as agent_service
+from app.agent import tools
 from app.core.config import get_settings
 from app.db.models import Company, FinancialStatement, LlmCall, MarketCache, StatementLayout
 from app.llm import quota
@@ -247,6 +248,30 @@ def test_tool_errors_reach_the_model_as_text(db: Session, market, monkeypatch):
     assert results[0].startswith("ERRO: 'Magazine Luiza' não é uma empresa")
     assert results[1].startswith("ERRO: dados de mercado indisponíveis")  # daily limit
     assert market.fetches == []
+
+
+def test_a_tool_that_breaks_does_not_end_the_question(db: Session, monkeypatch):
+    """An unexpected exception in a tool reaches the model as text, not as a 502,
+    and its detail (paths, hosts) stays in the log, out of the API's trace."""
+
+    def broken(expression: str) -> float:
+        raise RuntimeError("secret detail: /home/app/.cache/model.onnx")
+
+    monkeypatch.setattr(tools, "calculate", broken)
+    use(
+        monkeypatch,
+        [
+            ai(call("calculadora", expressao="1 + 1")),
+            ai(call("responder", encontrou=False, resposta="Não consegui calcular.", ids=[])),
+        ],
+    )
+
+    r = client.post("/agent", json={"question": "quanto é 1 + 1?"})
+
+    assert r.status_code == 200
+    result = r.json()["tool_calls"][0]["result"]
+    assert result.startswith("ERRO: falha interna")
+    assert "secret detail" not in r.text
 
 
 def test_quota_exhausted_is_a_429(db: Session, monkeypatch):

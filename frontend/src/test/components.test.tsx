@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { AgentResult, AskResult } from "../api/types";
 import { AskAnswer } from "../components/AskAnswer";
+import { PassageCard } from "../components/Citations";
 import { errorText } from "../lib/errors";
+import { cvmUrl } from "../lib/urls";
 import { AskPage } from "../pages/AskPage";
 
 const askResult: AskResult = {
@@ -44,9 +46,19 @@ function renderWithClient(ui: React.ReactNode) {
 }
 
 describe("errorText", () => {
-  it("explains the free-tier limit with the wait time", () => {
+  it("explains a 429 with the wait time", () => {
     expect(errorText(new ApiError(429, "x", 150))).toBe(
-      "Limite gratuito de chamadas ao Gemini atingido. Tente de novo em 3 min.",
+      "Limite de perguntas atingido. Tente de novo em 3 min.",
+    );
+  });
+  it("gives long waits (the daily limits) in hours", () => {
+    expect(errorText(new ApiError(429, "x", 5 * 3600 + 10))).toBe(
+      "Limite de perguntas atingido. Tente de novo em 6 h.",
+    );
+  });
+  it("handles nginx's burst 429, which has no Retry-After", () => {
+    expect(errorText(new ApiError(429, "Too Many Requests"))).toBe(
+      "Limite de perguntas atingido. Tente de novo em instantes.",
     );
   });
   it("falls back when the API is unreachable", () => {
@@ -299,5 +311,38 @@ describe("shortcuts", () => {
     expect(localStorage.getItem("analista-b3-theme")).toBe("dark");
     await userEvent.click(screen.getByRole("button", { name: /Tema escuro/ }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+});
+
+describe("cvmUrl", () => {
+  it.each([
+    ["https://www.rad.cvm.gov.br/doc/1234", true],
+    ["https://dados.cvm.gov.br/x", true],
+    ["http://www.rad.cvm.gov.br/doc/1234", false], // HTTPS only
+    ["https://evilcvm.gov.br/x", false], // the dot matters
+    ["https://cvm.gov.br@evil.com/x", false], // the host here is evil.com
+    ["javascript:alert(1)", false],
+    ["not a url", false],
+  ])("%s -> allowed: %s", (url, allowed) => {
+    expect(cvmUrl(url) !== null).toBe(allowed);
+  });
+});
+
+describe("PassageCard", () => {
+  const passage = askResult.passages[0];
+
+  it("links to the original on CVM", () => {
+    render(<PassageCard p={passage} />);
+    expect(screen.getByRole("link", { name: "Original na CVM" })).toHaveAttribute(
+      "href",
+      passage.source_url,
+    );
+  });
+
+  it("shows no link when the source URL is not CVM's", () => {
+    render(<PassageCard p={{ ...passage, source_url: "https://phishing.example/login" }} />);
+    expect(screen.queryByRole("link", { name: "Original na CVM" })).toBeNull();
+    // The PDF we store is still one click away.
+    expect(screen.getByRole("link", { name: /Abrir na p\./ })).toBeInTheDocument();
   });
 });

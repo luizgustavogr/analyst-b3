@@ -66,6 +66,10 @@ function JobItem({ job }: { job: Job }) {
       </div>
       {job.error ? (
         <p className="text-xs text-danger">{job.error.slice(0, 160)}</p>
+      ) : job.status === "failed" ? (
+        // The API sends the error detail only with the admin token (it can name
+        // internal hosts and tables).
+        <p className="text-xs text-muted">Detalhes do erro com o token de administrador.</p>
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {result.map(([k, v]) => (
@@ -87,8 +91,9 @@ export function OpsPage() {
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: api.summary });
   const jobs = useQuery({
-    queryKey: ["jobs"],
-    queryFn: api.jobs,
+    // The token is in the key: pasting it refetches the jobs with their error detail.
+    queryKey: ["jobs", token],
+    queryFn: () => api.jobs(token),
     // Poll only while something is running.
     refetchInterval: (q) =>
       q.state.data?.some((j) => j.status === "queued" || j.status === "running") ? 5_000 : false,

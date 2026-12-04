@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import any_, select, text
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.security import require_admin
+from app.api.security import IsAdmin, require_admin
 from app.cvm.scope import PARSED_DOC_TYPES
 from app.db.models import Company, Document, DocumentStatus
 from app.db.session import get_db
@@ -38,7 +38,9 @@ class DocumentOut(BaseModel):
     duplicate_of_id: int | None
 
     @classmethod
-    def of(cls, doc: Document) -> "DocumentOut":
+    def of(cls, doc: Document, show_error: bool) -> "DocumentOut":
+        """`error` holds the raw exception, which can name internal hosts, tables and
+        row contents: only the operator sees it. Status and stage stay public."""
         return cls(
             id=doc.id,
             company=doc.company.tickers[0] if doc.company.tickers else doc.company.cvm_code,
@@ -48,7 +50,7 @@ class DocumentOut(BaseModel):
             version=doc.version,
             is_latest=doc.is_latest,
             status=doc.status,
-            error=doc.error,
+            error=doc.error if show_error else None,
             duplicate_of_id=doc.duplicate_of_id,
         )
 
@@ -56,6 +58,7 @@ class DocumentOut(BaseModel):
 @router.get("")
 def list_documents(
     db: DbSession,
+    admin: IsAdmin,
     status_: Annotated[DocumentStatus | None, Query(alias="status")] = None,
     ticker: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -72,7 +75,7 @@ def list_documents(
         query = query.where(Document.status == status_)
     if ticker is not None:
         query = query.join(Company).where(ticker.upper() == any_(Company.tickers))
-    return [DocumentOut.of(doc) for doc in db.scalars(query)]
+    return [DocumentOut.of(doc, show_error=admin) for doc in db.scalars(query)]
 
 
 @router.post(
@@ -102,7 +105,7 @@ def retry(document_id: int, db: DbSession) -> DocumentOut:
         retry_document(db, doc)
     except NotRetryable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    return DocumentOut.of(doc)
+    return DocumentOut.of(doc, show_error=True)  # require_admin already checked the token
 
 
 # Besides the real statuses, the panel tells apart two kinds of document that stay

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.calculator import CalculatorError, calculate
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
 from app.db.session import SessionLocal
@@ -29,6 +30,7 @@ from app.rag.query import QuestionScope, interpret
 from app.rag.retriever import search
 
 PASSAGES_PER_SEARCH = 5
+log = get_logger(__name__)
 
 
 @dataclass
@@ -242,7 +244,16 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
     def tool(fn, args, description: str) -> StructuredTool:
         def recorded(**kwargs):
             started = time.monotonic()
-            result = fn(**kwargs)
+            try:
+                result = fn(**kwargs)
+            except Exception:
+                # Each tool turns the failures it expects into "ERRO: ..."; this net
+                # catches the rest (a bug, an edge case). One bad tool call must not
+                # end the whole question in a 502 after spending its LLM calls: the
+                # model reads the error and can try another way. The detail goes to
+                # the log, never to the model (it would land in the answer's trace).
+                log.exception("agent_tool_failed", tool=fn.__name__)
+                result = "ERRO: falha interna nesta ferramenta; tente outra abordagem"
             registry.calls.append(
                 {
                     "tool": fn.__name__,

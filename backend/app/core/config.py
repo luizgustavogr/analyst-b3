@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     llm_daily_limit: int = 450
     llm_minute_limit: int = 14
     llm_quota_timezone: str = "America/Los_Angeles"
+    # Questions (/ask, /agent) per client (IP; IPv6 /64) per quota day, so one visitor
+    # can't spend everyone's quota. An agent question costs up to 4 LLM calls.
+    client_daily_limit: int = 15
 
     # Evaluation judge for open-text answers. A different model would avoid
     # self-preference bias, but on 2026-12-03 both free candidates failed every call

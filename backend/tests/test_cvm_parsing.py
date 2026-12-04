@@ -6,7 +6,8 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from app.cvm.client import is_not_found, is_transient
+from app.core.config import get_settings
+from app.cvm.client import CvmClient, NotCvmUrl, is_cvm_url, is_not_found, is_transient
 from app.cvm.ipe import latest_flags, parse_ipe
 from app.cvm.registry import parse_registry
 from app.cvm.statements import member_name, parse_statement
@@ -166,3 +167,72 @@ def test_only_network_and_server_errors_are_retried():
     assert not is_transient(_status_error(404))
     assert not is_transient(ValueError("bad data"))
     assert is_not_found(_status_error(404))
+
+
+# ---------------------------------------------------------------- only CVM's hosts
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?numSequencia=1", True),
+        ("https://dados.cvm.gov.br/dados/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv", True),
+        ("https://cvm.gov.br/", True),
+        ("http://www.rad.cvm.gov.br/x", False),  # HTTPS only
+        ("https://evilcvm.gov.br/x", False),  # the classic endswith() mistake
+        ("https://www.rad.cvm.gov.br.evil.com/x", False),
+        ("https://cvm.gov.br@evil.com/x", False),  # "cvm.gov.br" is the user part here
+        ("http://seaweedfs:8333/cvm-documents/x.pdf", False),  # our own network (SSRF)
+        ("http://169.254.169.254/latest/meta-data/", False),  # cloud metadata (SSRF)
+        ("javascript:alert(1)", False),
+        ("not a url", False),
+    ],
+)
+def test_only_https_cvm_urls_are_allowed(url: str, allowed: bool) -> None:
+    assert is_cvm_url(url) is allowed
+
+
+def test_ipe_drops_rows_whose_link_is_not_cvm():
+    bad = ipe_row("9512", "2026-03-30", "Fato Relevante", "", "x", 1, 7).replace(
+        "https://www.rad.cvm.gov.br/", "http://seaweedfs:8333/"
+    )
+    lines = [IPE_HEADER, ipe_row("9512", "2026-03-30", "Fato Relevante", "", "ok", 1, 1), bad]
+
+    assert [f.source_id for f in parse_ipe(lines, cvm_codes={"9512"})] == ["1"]
+
+
+def test_client_refuses_a_redirect_out_of_cvm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A CVM URL that redirects to our network: the second request never goes out."""
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "http://api:8000/documents"})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+    with CvmClient(get_settings()) as client, pytest.raises(NotCvmUrl):
+        client.get_bytes("https://www.rad.cvm.gov.br/doc")
+
+    assert requested == ["https://www.rad.cvm.gov.br/doc"]
+
+
+def test_client_refuses_a_url_out_of_cvm_before_requesting(monkeypatch: pytest.MonkeyPatch):
+    requested: list[str] = []
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda **kw: real_client(
+            transport=httpx.MockTransport(
+                lambda r: requested.append(str(r.url)) or httpx.Response(200)
+            ),
+            **kw,
+        ),
+    )
+    with CvmClient(get_settings()) as client, pytest.raises(NotCvmUrl):
+        client.get_bytes("http://seaweedfs:8333/cvm-documents/x.pdf")
+
+    assert requested == []
