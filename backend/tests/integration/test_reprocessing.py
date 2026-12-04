@@ -225,6 +225,52 @@ def test_summary_counts_documents_by_type_and_status(db: Session):
     assert {"doc_type": "Press-release", "status": "downloaded", "count": 1} in rows
 
 
+def test_summary_separates_old_versions_and_unparsed_types(db: Session):
+    """'downloaded' must mean 'waiting to be parsed', not 'left alone on purpose'."""
+    docs = make_documents(db)
+    current = docs["downloaded"]
+    db.add_all(
+        [
+            # An older version of the same filing, replaced by a resubmission.
+            Document(
+                company_id=current.company_id,
+                source="ipe",
+                source_id="0",
+                doc_type="Press-release",
+                reference_date="2026-03-31",
+                source_url="https://rad.example/0",
+                status=DocumentStatus.DOWNLOADED,
+                storage_key="ipe/9512/0.pdf",
+                version=1,
+                is_latest=False,
+            ),
+            # A type we collect but don't parse.
+            Document(
+                company_id=current.company_id,
+                source="ipe",
+                source_id="9",
+                doc_type="Apresentações a analistas/agentes do mercado",
+                reference_date="2026-03-31",
+                source_url="https://rad.example/9",
+                status=DocumentStatus.DOWNLOADED,
+                storage_key="ipe/9512/9.pdf",
+            ),
+        ]
+    )
+    db.commit()
+
+    rows = client.get("/documents/summary").json()
+
+    assert {"doc_type": "Press-release", "status": "superseded", "count": 1} in rows
+    assert {"doc_type": "Press-release", "status": "downloaded", "count": 1} in rows
+    assert {"doc_type": "Press-release", "status": "failed", "count": 3} in rows
+    assert {
+        "doc_type": "Apresentações a analistas/agentes do mercado",
+        "status": "archived",
+        "count": 1,
+    } in rows
+
+
 def test_pdf_is_served_inline_so_links_can_open_at_a_page(db: Session, monkeypatch):
     from app.api import documents as documents_api
 

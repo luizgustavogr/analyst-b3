@@ -41,7 +41,19 @@ export const STATUS_LABELS: Record<string, string> = {
   embedded: "Pesquisável",
   failed: "Com falha",
   duplicate: "Duplicado",
+  superseded: "Versão antiga",
+  archived: "Só arquivado",
   queued: "Na fila",
   running: "Rodando",
   succeeded: "Concluído",
+};
+
+/** Labels for the counters a collection job reports (backend/app/workers/collect.py). */
+export const JOB_RESULT_LABELS: Record<string, string> = {
+  companies: "empresas",
+  filings_in_scope: "documentos no escopo",
+  statement_rows_inserted: "linhas de demonstrações",
+  downloads_queued: "downloads",
+  parses_queued: "parsings",
+  embeds_queued: "embeddings",
 };
