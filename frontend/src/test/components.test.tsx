@@ -153,3 +153,75 @@ describe("OpsPage", () => {
     expect(await screen.findByText("downloads: 3")).toBeInTheDocument();
   });
 });
+
+describe("citations in the answer", () => {
+  it("turn known markers into buttons that jump to and flash their source", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    render(<AskAnswer result={{ ...askResult, answer: "Lucro de R$ 10 bi [F1], visto em [P1] e [X9]." }} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Ver fonte P1" }));
+
+    const source = document.getElementById("cite-P1")!;
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(source).toHaveClass("cited");
+    expect(source).toHaveFocus();
+    // A marker with no source behind it stays plain text, not a dead button.
+    expect(screen.queryByRole("button", { name: "Ver fonte X9" })).toBeNull();
+    expect(screen.getByText(/\[X9\]/)).toBeInTheDocument();
+  });
+});
+
+describe("buildTimeline", () => {
+  it("measures each step from the moment its events arrived", async () => {
+    const { buildTimeline } = await import("../lib/timeline");
+    const items = buildTimeline(
+      0,
+      [
+        { type: "step", tool: "metricas_cvm", args: { empresa: "WEG" }, at: 1200 },
+        { type: "step", tool: "calculadora", args: { expressao: "1/2" }, at: 1250 },
+        { type: "tool_result", tool: "calculadora", summary: "0.5", at: 1300 },
+        { type: "tool_result", tool: "metricas_cvm", summary: "[F1] ...", at: 1900 },
+        { type: "answering", at: 2600 },
+      ],
+      4100,
+    );
+
+    expect(items.map((i) => [i.label, i.end! - i.start])).toEqual([
+      ["Lendo a pergunta", 1200],
+      ["Consultando números da CVM", 700],
+      ["Calculando", 50],
+      ["Escrevendo a resposta", 700], // from the last tool result to "answering"
+    ]);
+    expect(items[1].summary).toBe("[F1] ...");
+  });
+
+  it("leaves the current step open while the agent works", async () => {
+    const { buildTimeline } = await import("../lib/timeline");
+    const items = buildTimeline(0, [{ type: "step", tool: "dados_mercado", args: {}, at: 900 }], null);
+    expect(items.at(-1)?.end).toBeUndefined();
+  });
+});
+
+describe("buildTimeline, second round of tools", () => {
+  it("shows the model reading results between rounds", async () => {
+    const { buildTimeline } = await import("../lib/timeline");
+    const items = buildTimeline(
+      0,
+      [
+        { type: "step", tool: "metricas_cvm", args: {}, at: 1000 },
+        { type: "tool_result", tool: "metricas_cvm", summary: "", at: 1500 },
+        { type: "step", tool: "calculadora", args: {}, at: 3500 },
+        { type: "tool_result", tool: "calculadora", summary: "", at: 3510 },
+      ],
+      null,
+    );
+    expect(items.map((i) => [i.label, i.end === undefined ? "aberto" : i.end - i.start])).toEqual([
+      ["Lendo a pergunta", 1000],
+      ["Consultando números da CVM", 500],
+      ["Analisando os resultados", 2000],
+      ["Calculando", 10],
+      ["Analisando os resultados", "aberto"],
+    ]);
+  });
+});

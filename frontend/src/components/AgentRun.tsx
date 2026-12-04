@@ -1,71 +1,116 @@
-import type { AgentEvent, AgentResult } from "../api/types";
-import { describeArgs, seconds, toolLabel } from "../lib/format";
-import { Badges } from "./AskAnswer";
+import { useEffect, useState } from "react";
+import type { AgentResult } from "../api/types";
+import { seconds } from "../lib/format";
+import { type TimedStep, buildTimeline } from "../lib/timeline";
+import { AnswerCard, SourceSection } from "./AskAnswer";
 import { AgentCitations } from "./Citations";
 
-type Step = Extract<AgentEvent, { type: "step" | "tool_result" | "answering" }>;
+function useNow(active: boolean) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(performance.now()), 200);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
 
-/** The agent's steps as they arrive, then its answer with typed citations. */
-export function AgentRun({ steps, result }: { steps: Step[]; result: AgentResult | null }) {
+export function AgentRun({
+  startedAt,
+  steps,
+  result,
+  finishedAt,
+}: {
+  startedAt: number;
+  steps: TimedStep[];
+  result: AgentResult | null;
+  finishedAt: number | null;
+}) {
+  const items = buildTimeline(startedAt, steps, finishedAt);
+  const running = finishedAt === null;
+  const now = useNow(running);
+
   return (
-    <section className="space-y-4">
-      <ol className="space-y-1 text-sm" aria-label="Passos do agente">
-        {steps.map((s, i) => (
-          <li key={i} className="flex gap-2 text-slate-600">
-            {s.type === "step" && (
-              <>
-                <span>→</span>
-                <span>
-                  <span className="font-medium text-slate-800">{toolLabel(s.tool)}</span>{" "}
-                  <span className="font-mono text-xs text-slate-500">{describeArgs(s.tool, s.args)}</span>
-                </span>
-              </>
-            )}
-            {s.type === "tool_result" && (
-              <>
-                <span className="text-emerald-600">✓</span>
-                <span className="truncate text-xs text-slate-400">{s.summary}</span>
-              </>
-            )}
-            {s.type === "answering" && (
-              <>
-                <span>✎</span>
-                <span className="font-medium text-slate-800">Escrevendo a resposta</span>
-              </>
-            )}
-          </li>
-        ))}
-        {!result && (
-          <li className="animate-pulse text-slate-400" aria-live="polite">
-            trabalhando…
-          </li>
-        )}
+    <section className="space-y-6">
+      <ol aria-label="Passos do agente" className="card px-5 py-4">
+        {items.map((it, i) => {
+          const done = it.end !== undefined;
+          const last = i === items.length - 1;
+          return (
+            <li key={it.key} className="relative flex gap-3 pb-4 last:pb-0">
+              {!last && <span aria-hidden className="absolute top-7 bottom-1 left-[13px] w-px bg-line" />}
+              <span
+                className={`relative z-10 grid size-7 shrink-0 place-items-center rounded-full ${
+                  done ? "bg-accent-soft text-accent" : "bg-surface"
+                }`}
+              >
+                {done ? <Icon name={(it.icon in ICONS ? it.icon : "read") as IconName} /> : <span className="spinner" aria-label="em andamento" />}
+              </span>
+              <div className="min-w-0 flex-1 pt-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`text-sm font-medium ${done ? "text-ink" : "text-accent"}`}>{it.label}</span>
+                  <span className="num shrink-0 text-xs text-faint">
+                    {seconds((it.end ?? now) - it.start)}
+                  </span>
+                </div>
+                {it.detail && <div className="num mt-0.5 truncate text-xs text-muted">{it.detail}</div>}
+                {it.summary && <div className="mt-0.5 truncate text-xs text-faint">{it.summary}</div>}
+              </div>
+            </li>
+          );
+        })}
       </ol>
 
       {result && (
         <>
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <Badges found={result.found} grounded={result.grounded} />
-              <span className="text-xs text-slate-400">
-                {seconds(result.elapsed_ms)} · {result.llm_calls} chamadas ao LLM
-              </span>
-            </div>
-            <p className="whitespace-pre-line text-slate-800">{result.answer}</p>
+          <AnswerCard
+            found={result.found}
+            grounded={result.grounded}
+            meta={`${seconds(result.elapsed_ms)} · ${result.llm_calls} chamadas ao LLM`}
+            answer={result.answer}
+            ids={new Set(result.citations.map((c) => c.id))}
+          >
             {result.disclaimers.map((d) => (
-              <p key={d} className="mt-3 text-xs text-slate-400">
+              <p key={d} className="mt-4 border-t border-line pt-3 text-xs text-faint">
                 {d}
               </p>
             ))}
-          </div>
+          </AnswerCard>
           {result.citations.length > 0 && (
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-700">Fontes</h3>
+            <SourceSection title="Fontes">
               <AgentCitations citations={result.citations} />
-            </div>
+            </SourceSection>
           )}
         </>
       )}
     </section>
+  );
+}
+
+// Small stroke icons, one per tool (24px grid, drawn at 14px).
+const ICONS = {
+  read: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4m0 4h.01",
+  buscar_documentos: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  metricas_cvm: "M4 20V10m6 10V4m6 16v-7m4 7H2",
+  dados_mercado: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  calculadora: "M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01",
+  answer: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+} as const;
+type IconName = keyof typeof ICONS;
+
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-3.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={ICONS[name]} />
+    </svg>
   );
 }

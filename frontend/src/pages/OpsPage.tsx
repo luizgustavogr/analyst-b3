@@ -41,25 +41,40 @@ function useAdminToken() {
   ] as const;
 }
 
-function JobRow({ job }: { job: Job }) {
-  const result = job.payload.result;
+const JOB_BADGE: Record<Job["status"], string> = {
+  queued: "bg-surface text-muted",
+  running: "bg-accent-soft text-accent",
+  succeeded: "bg-accent-soft text-accent",
+  failed: "bg-danger-soft text-danger",
+};
+
+function JobItem({ job }: { job: Job }) {
+  const result = Object.entries(job.payload.result ?? {});
   return (
-    <tr className="border-t border-slate-100">
-      <td className="py-2 pr-3 text-slate-500">{formatDateTime(job.created_at)}</td>
-      <td className="py-2 pr-3">{job.payload.years?.join(", ")}</td>
-      <td className="py-2 pr-3">{STATUS_LABELS[job.status] ?? job.status}</td>
-      <td className="py-2 text-xs text-slate-500">
-        {job.error
-          ? job.error.slice(0, 120)
-          : result
-            ? Object.entries(result)
-                .map(([k, v]) => `${JOB_RESULT_LABELS[k] ?? k}: ${v}`)
-                .join(" · ")
-            : ""}
-      </td>
-    </tr>
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-6">
+      <div className="flex shrink-0 items-center gap-3 whitespace-nowrap sm:w-80">
+        <span className="num text-sm text-ink">{formatDateTime(job.created_at)}</span>
+        <span className="text-xs text-muted">{job.payload.years?.join(", ")}</span>
+        <span className={`ml-auto inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium sm:ml-0 ${JOB_BADGE[job.status]}`}>
+          {job.status === "running" && <span className="spinner !size-2.5" aria-hidden />}
+          {STATUS_LABELS[job.status] ?? job.status}
+        </span>
+      </div>
+      {job.error ? (
+        <p className="text-xs text-danger">{job.error.slice(0, 160)}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          {result.map(([k, v]) => (
+            <li key={k} className="tabular-nums">{`${JOB_RESULT_LABELS[k] ?? k}: ${v}`}</li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
+
+const field =
+  "mt-1 block w-full rounded-md border border-line-strong bg-panel p-2 text-ink transition-colors duration-150 focus:border-accent focus:outline-none";
 
 export function OpsPage() {
   const queryClient = useQueryClient();
@@ -93,16 +108,21 @@ export function OpsPage() {
     summary.data?.find((r) => r.doc_type === type && r.status === status)?.count ?? 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-12">
       <section>
-        <h2 className="mb-3 text-lg font-semibold text-slate-900">Documentos no pipeline</h2>
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">Operação</h1>
+        <p className="mt-1 text-sm text-muted">
+          Onde cada documento da CVM está no caminho até entrar nas buscas.
+        </p>
+
+        {/* Wide screens: one table, a column per stage. */}
+        <div className="card mt-6 hidden overflow-x-auto sm:block">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
-              <tr>
-                <th className="px-3 py-2">Tipo</th>
+            <thead className="text-left text-xs text-muted">
+              <tr className="border-b border-line">
+                <th className="px-4 py-3 font-medium">Tipo</th>
                 {STATUSES.map((s) => (
-                  <th key={s} className="px-3 py-2 text-right" title={STATUS_HINTS[s]}>
+                  <th key={s} className="px-3 py-3 text-right font-medium" title={STATUS_HINTS[s]}>
                     {STATUS_LABELS[s]}
                   </th>
                 ))}
@@ -110,91 +130,104 @@ export function OpsPage() {
             </thead>
             <tbody>
               {types.map((t) => (
-                <tr key={t} className="border-t border-slate-100">
-                  <td className="px-3 py-2 text-slate-800">{t}</td>
-                  {STATUSES.map((s) => (
-                    <td
-                      key={s}
-                      className={`px-3 py-2 text-right ${s === "failed" && count(t, s) ? "font-semibold text-red-700" : "text-slate-600"}`}
-                    >
-                      {count(t, s) || "–"}
-                    </td>
-                  ))}
+                <tr key={t} className="border-t border-line first:border-t-0">
+                  <td className="px-4 py-3 text-ink">{t}</td>
+                  {STATUSES.map((s) => {
+                    const n = count(t, s);
+                    const tone =
+                      !n ? "text-line-strong" : s === "failed" ? "font-semibold text-danger" : s === "embedded" ? "font-medium text-ink" : "text-muted";
+                    return (
+                      <td key={s} className={`num px-3 py-3 text-right ${tone}`}>
+                        {n || "–"}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-slate-500">
-          “Versão antiga” e “Só arquivado” ficam paradas de propósito; as demais colunas antes de
-          “Pesquisável” ainda vão andar. Passe o mouse nos títulos para ver o que cada uma significa.
+
+        {/* Phones: a card per type, only the stages that hold documents. */}
+        <ul className="mt-6 space-y-3 sm:hidden">
+          {types.map((t) => (
+            <li key={t} className="card p-4">
+              <div className="text-sm font-medium text-ink">{t}</div>
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                {STATUSES.filter((s) => count(t, s)).map((s) => (
+                  <div key={s} className="contents">
+                    <dt className={s === "failed" ? "text-danger" : "text-muted"}>{STATUS_LABELS[s]}</dt>
+                    <dd className="num text-right text-ink">{count(t, s)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+
+        <p className="mt-3 text-xs text-muted">
+          “Versão antiga” e “Só arquivado” ficam paradas de propósito; as etapas antes de
+          “Pesquisável” ainda vão andar.
+          <span className="hidden sm:inline"> Passe o mouse nos títulos para ver o que cada uma significa.</span>
         </p>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Ações</h2>
-        <label className="block text-sm text-slate-600">
-          Token de administrador (ADMIN_TOKEN do .env)
-          <input
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            className="mt-1 block w-full max-w-md rounded-lg border border-slate-300 p-2"
-            autoComplete="off"
-          />
-        </label>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm text-slate-600">
-            Anos
+      <section>
+        <h2 className="text-lg font-semibold tracking-tight text-ink">Ações</h2>
+        <p className="mt-1 text-sm text-muted">Pedem o ADMIN_TOKEN do .env, guardado só nesta aba.</p>
+        <div className="card mt-4 space-y-4 p-5">
+          <label className="block max-w-md text-sm text-muted">
+            Token de administrador
             <input
-              value={years}
-              onChange={(e) => setYears(e.target.value)}
-              className="mt-1 block w-32 rounded-lg border border-slate-300 p-2"
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className={field}
+              autoComplete="off"
             />
           </label>
-          <button
-            type="button"
-            disabled={!token || ingest.isPending}
-            onClick={() => ingest.mutate()}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-40"
-          >
-            Coletar da CVM
-          </button>
-          <button
-            type="button"
-            disabled={!token || retry.isPending}
-            onClick={() => retry.mutate()}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 disabled:opacity-40"
-          >
-            Reprocessar falhas
-          </button>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="w-32 text-sm text-muted">
+              Anos
+              <input value={years} onChange={(e) => setYears(e.target.value)} className={`${field} num`} />
+            </label>
+            <button
+              type="button"
+              disabled={!token || ingest.isPending}
+              onClick={() => ingest.mutate()}
+              className="btn btn-dark"
+            >
+              Coletar da CVM
+            </button>
+            <button
+              type="button"
+              disabled={!token || retry.isPending}
+              onClick={() => retry.mutate()}
+              className="btn btn-secondary"
+            >
+              Reprocessar falhas
+            </button>
+          </div>
+          {ingest.isError && <ErrorMessage error={ingest.error} />}
+          {retry.isError && <ErrorMessage error={retry.error} />}
+          {ingest.isSuccess && (
+            <p className="text-sm text-accent">Coleta enfileirada: acompanhe abaixo.</p>
+          )}
+          {retry.data && (
+            <p className="text-sm text-muted">
+              {retry.data.retried} reenviado(s), {retry.data.not_retryable} sem reprocessamento possível.
+            </p>
+          )}
         </div>
-        {ingest.isError && <ErrorMessage error={ingest.error} />}
-        {retry.isError && <ErrorMessage error={retry.error} />}
-        {retry.data && (
-          <p className="text-sm text-slate-600">
-            {retry.data.retried} reenviado(s), {retry.data.not_retryable} sem reprocessamento possível.
-          </p>
-        )}
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold text-slate-900">Últimas coletas</h2>
-        <table className="w-full text-sm">
-          <thead className="text-left text-slate-600">
-            <tr>
-              <th className="py-2 pr-3">Início</th>
-              <th className="py-2 pr-3">Anos</th>
-              <th className="py-2 pr-3">Status</th>
-              <th className="py-2">Resultado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.data?.map((j) => (
-              <JobRow key={j.id} job={j} />
-            ))}
-          </tbody>
-        </table>
+        <h2 className="text-lg font-semibold tracking-tight text-ink">Últimas coletas</h2>
+        <ul className="card mt-4 divide-y divide-line">
+          {jobs.data?.map((j) => (
+            <JobItem key={j.id} job={j} />
+          ))}
+        </ul>
       </section>
     </div>
   );

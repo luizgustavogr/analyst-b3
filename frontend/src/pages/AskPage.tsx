@@ -2,13 +2,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { streamAgent } from "../api/sse";
-import type { AgentEvent, AgentResult } from "../api/types";
+import type { AgentResult } from "../api/types";
 import { AgentRun } from "../components/AgentRun";
+import type { TimedStep } from "../lib/timeline";
 import { AskAnswer } from "../components/AskAnswer";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { type Mode, QuestionForm } from "../components/QuestionForm";
-
-type Step = Extract<AgentEvent, { type: "step" | "tool_result" | "answering" }>;
 
 export function AskPage() {
   const queryClient = useQueryClient();
@@ -18,9 +17,12 @@ export function AskPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["usage"] }),
   });
 
-  // The agent streams its steps, so its state is built event by event.
-  const [steps, setSteps] = useState<Step[]>([]);
+  // The agent streams its steps, so its state is built event by event, each stamped
+  // with when it arrived (for the timeline's durations).
+  const [startedAt, setStartedAt] = useState(0);
+  const [steps, setSteps] = useState<TimedStep[]>([]);
   const [agentResult, setAgentResult] = useState<AgentResult | null>(null);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [agentError, setAgentError] = useState<unknown>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
@@ -29,31 +31,37 @@ export function AskPage() {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    setStartedAt(performance.now());
     setSteps([]);
     setAgentResult(null);
+    setFinishedAt(null);
     setAgentError(null);
     setAgentBusy(true);
     try {
       await streamAgent(
         question,
         (event) => {
-          if (event.type === "answer") setAgentResult(event.result);
-          else if (event.type === "error")
+          const at = performance.now();
+          if (event.type === "answer") {
+            setAgentResult(event.result);
+            setFinishedAt(at);
+          } else if (event.type === "error") {
             setAgentError(new ApiError(event.status, event.detail, event.retry_after ?? null));
-          else setSteps((previous) => [...previous, event]);
+          } else setSteps((previous) => [...previous, { ...event, at }]);
         },
         controller.signal,
       );
     } catch (error) {
       if (!controller.signal.aborted) setAgentError(error);
     } finally {
+      setFinishedAt((value) => value ?? performance.now());
       setAgentBusy(false);
       queryClient.invalidateQueries({ queryKey: ["usage"] });
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <QuestionForm
         busy={ask.isPending || agentBusy}
         onSubmit={(question, chosen) => {
@@ -64,19 +72,22 @@ export function AskPage() {
       />
 
       {mode === "ask" && ask.isPending && (
-        <p className="animate-pulse text-sm text-slate-400">Buscando nos documentos…</p>
+        <div className="card flex items-center gap-3 p-5 text-sm text-muted" aria-live="polite">
+          <span className="spinner" />
+          Buscando nos documentos e nos números da CVM…
+        </div>
       )}
       {mode === "ask" && ask.isError && <ErrorMessage error={ask.error} />}
       {mode === "ask" && ask.data && <AskAnswer result={ask.data} />}
 
       {mode === "agent" && (agentBusy || agentResult || steps.length > 0) && (
         <div className="space-y-2">
-          <AgentRun steps={steps} result={agentResult} />
+          <AgentRun startedAt={startedAt} steps={steps} result={agentResult} finishedAt={finishedAt} />
           {agentBusy && (
             <button
               type="button"
               onClick={() => abort.current?.abort()}
-              className="text-xs text-slate-500 underline"
+              className="link text-xs text-muted"
             >
               Cancelar
             </button>
