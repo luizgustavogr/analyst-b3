@@ -6,6 +6,7 @@ import type { AgentResult } from "../api/types";
 import { AgentRun } from "../components/AgentRun";
 import type { TimedStep } from "../lib/timeline";
 import { AskAnswer } from "../components/AskAnswer";
+import { AnswerSkeleton } from "../components/Skeleton";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { type Mode, QuestionForm } from "../components/QuestionForm";
 
@@ -72,10 +73,7 @@ export function AskPage() {
       />
 
       {mode === "ask" && ask.isPending && (
-        <div className="card flex items-center gap-3 p-5 text-sm text-muted" aria-live="polite">
-          <span className="spinner" />
-          Buscando nos documentos e nos números da CVM…
-        </div>
+        <AnswerSkeleton label="Buscando nos documentos e nos números da CVM…" />
       )}
       {mode === "ask" && ask.isError && <ErrorMessage error={ask.error} />}
       {mode === "ask" && ask.data && <AskAnswer result={ask.data} />}

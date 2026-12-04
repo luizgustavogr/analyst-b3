@@ -4,6 +4,7 @@ import { seconds } from "../lib/format";
 import { type TimedStep, buildTimeline } from "../lib/timeline";
 import { AnswerCard, SourceSection } from "./AskAnswer";
 import { AgentCitations } from "./Citations";
+import { AnswerSkeleton } from "./Skeleton";
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => performance.now());
@@ -61,6 +62,9 @@ export function AgentRun({
         })}
       </ol>
 
+      {running && !result && (
+        <AnswerSkeleton label={steps.some((s) => s.type === "answering") ? "Escrevendo a resposta…" : "O agente está trabalhando…"} sources={1} />
+      )}
       {result && (
         <>
           <AnswerCard

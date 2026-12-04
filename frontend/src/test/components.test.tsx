@@ -118,7 +118,9 @@ describe("OpsPage", () => {
       "fetch",
       vi.fn((url: string) =>
         Promise.resolve(
-          url.endsWith("/documents/summary")
+          url.endsWith("/usage")
+            ? Response.json({ calls_today: 400, daily_limit: 450, calls_last_minute: 0, minute_limit: 14, resets_at: "2026-12-04T08:00:00Z" })
+            : url.endsWith("/documents/summary")
             ? Response.json([
                 { doc_type: "Press-release", status: "embedded", count: 32 },
                 { doc_type: "Press-release", status: "superseded", count: 8 },
@@ -223,5 +225,79 @@ describe("buildTimeline, second round of tools", () => {
       ["Calculando", 10],
       ["Analisando os resultados", "aberto"],
     ]);
+  });
+});
+
+describe("ops panel figures", () => {
+  it("folds the statuses into four groups, largest type first", async () => {
+    const { splitByType } = await import("../lib/pipeline");
+    const { types, totals } = splitByType([
+      { doc_type: "Fato Relevante", status: "embedded", count: 104 },
+      { doc_type: "Fato Relevante", status: "superseded", count: 2 },
+      { doc_type: "Apresentações", status: "archived", count: 87 },
+      { doc_type: "Apresentações", status: "superseded", count: 13 },
+      { doc_type: "Press-release", status: "downloaded", count: 3 },
+      { doc_type: "Press-release", status: "failed", count: 1 },
+    ]);
+    expect(types.map((t) => t.docType)).toEqual(["Fato Relevante", "Apresentações", "Press-release"]);
+    expect(types[1]).toMatchObject({ parked: 100, searchable: 0, total: 100 });
+    expect(totals).toEqual({ searchable: 104, progress: 3, parked: 102, failed: 1, total: 210 });
+  });
+
+  it("shows the KPIs, the quota meter and a failure with an icon", async () => {
+    const { OpsPage } = await import("../pages/OpsPage");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith("/usage")
+            ? Response.json({ calls_today: 400, daily_limit: 450, calls_last_minute: 0, minute_limit: 14, resets_at: "2026-12-04T08:00:00Z" })
+            : url.endsWith("/documents/summary")
+              ? Response.json([
+                  { doc_type: "Press-release", status: "embedded", count: 32 },
+                  { doc_type: "Press-release", status: "failed", count: 2 },
+                ])
+              : Response.json([]),
+        ),
+      ),
+    );
+    renderWithClient(<OpsPage />);
+    expect(await screen.findByText("de 34 documentos coletados")).toBeInTheDocument();
+    expect(screen.getByText("use Reprocessar falhas")).toBeInTheDocument();
+    expect(await screen.findByRole("meter", { name: /Gemini/ })).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("img", { name: "Press-release: Pesquisável 32, Com falha 2" })).toBeInTheDocument();
+  });
+});
+
+describe("shortcuts", () => {
+  it("company chips swap the examples and an example fills the question", async () => {
+    const { QuestionForm } = await import("../components/QuestionForm");
+    render(<QuestionForm busy={false} onSubmit={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Itaú ITUB4" }));
+    await userEvent.click(screen.getByRole("button", { name: /carteira de crédito do Itaú no 3T26/ }));
+    expect(screen.getByLabelText("Pergunta")).toHaveValue("Como evoluiu a carteira de crédito do Itaú no 3T26?");
+    expect(screen.getByLabelText("Pergunta")).toHaveFocus();
+  });
+
+  it("'/' focuses the question unless the user is typing", async () => {
+    const { QuestionForm } = await import("../components/QuestionForm");
+    render(<QuestionForm busy={false} onSubmit={() => {}} />);
+    await userEvent.keyboard("/");
+    expect(screen.getByLabelText("Pergunta")).toHaveFocus();
+    await userEvent.keyboard("/");
+    expect(screen.getByLabelText("Pergunta")).toHaveValue("/");
+  });
+
+  it("the theme button cycles system, light, dark and remembers it", async () => {
+    const { ThemeToggle } = await import("../components/ThemeToggle");
+    localStorage.clear();
+    render(<ThemeToggle />);
+    await userEvent.click(screen.getByRole("button", { name: /Tema do sistema/ }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await userEvent.click(screen.getByRole("button", { name: /Tema claro/ }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("analista-b3-theme")).toBe("dark");
+    await userEvent.click(screen.getByRole("button", { name: /Tema escuro/ }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 });

@@ -3,6 +3,10 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { Job, PanelStatus } from "../api/types";
 import { ErrorMessage } from "../components/ErrorMessage";
+import { Legend, PipelineChart } from "../components/PipelineChart";
+import { Bone } from "../components/Skeleton";
+import { QuotaTile, StatTile } from "../components/StatTile";
+import { splitByType } from "../lib/pipeline";
 import { JOB_RESULT_LABELS, STATUS_LABELS, formatDateTime } from "../lib/format";
 
 const STATUSES: PanelStatus[] = [
@@ -103,7 +107,9 @@ export function OpsPage() {
   });
   const retry = useMutation({ mutationFn: () => api.retryFailed(token), onSuccess: refresh });
 
-  const types = [...new Set(summary.data?.map((r) => r.doc_type))];
+  const split = splitByType(summary.data ?? []);
+  const totals = split.totals;
+  const types = split.types.map((t) => t.docType);
   const count = (type: string, status: string) =>
     summary.data?.find((r) => r.doc_type === type && r.status === status)?.count ?? 0;
 
@@ -115,8 +121,58 @@ export function OpsPage() {
           Onde cada documento da CVM está no caminho até entrar nas buscas.
         </p>
 
+        {/* Headline numbers. */}
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {summary.isPending ? (
+            Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="card space-y-3 p-4">
+                <Bone className="h-3.5 w-24" />
+                <Bone className="h-8 w-16" />
+                <Bone className="h-3 w-28" />
+              </div>
+            ))
+          ) : (
+            <>
+              <StatTile label="Pesquisáveis" value={totals.searchable} note={`de ${totals.total} documentos coletados`} />
+              <StatTile
+                label="Em andamento"
+                value={totals.progress}
+                note={totals.progress ? "ainda vão andar no pipeline" : "nada na fila"}
+              />
+              <StatTile
+                label="Com falha"
+                value={totals.failed}
+                note={totals.failed ? "use Reprocessar falhas" : "nenhuma falha"}
+                alert={totals.failed > 0}
+              />
+              <QuotaTile />
+            </>
+          )}
+        </div>
+
+        <div className="card mt-3 p-5">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="text-sm font-medium text-ink">Etapas por tipo de documento</h2>
+            <Legend />
+          </div>
+          {summary.isPending ? (
+            <div className="space-y-5">
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="space-y-2">
+                  <Bone className="h-3.5 w-1/3" />
+                  <Bone className="h-2 w-full" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <PipelineChart types={split.types} />
+          )}
+        </div>
+
+        <h2 className="mt-8 mb-3 text-sm font-medium text-ink">Por etapa</h2>
+
         {/* Wide screens: one table, a column per stage. */}
-        <div className="card mt-6 hidden overflow-x-auto sm:block">
+        <div className="card hidden overflow-x-auto sm:block">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted">
               <tr className="border-b border-line">
@@ -149,7 +205,7 @@ export function OpsPage() {
         </div>
 
         {/* Phones: a card per type, only the stages that hold documents. */}
-        <ul className="mt-6 space-y-3 sm:hidden">
+        <ul className="space-y-3 sm:hidden">
           {types.map((t) => (
             <li key={t} className="card p-4">
               <div className="text-sm font-medium text-ink">{t}</div>
@@ -224,6 +280,13 @@ export function OpsPage() {
       <section>
         <h2 className="text-lg font-semibold tracking-tight text-ink">Últimas coletas</h2>
         <ul className="card mt-4 divide-y divide-line">
+          {jobs.isPending &&
+            Array.from({ length: 3 }, (_, i) => (
+              <li key={i} className="flex gap-6 px-4 py-4">
+                <Bone className="h-4 w-40" />
+                <Bone className="h-4 flex-1" />
+              </li>
+            ))}
           {jobs.data?.map((j) => (
             <JobItem key={j.id} job={j} />
           ))}

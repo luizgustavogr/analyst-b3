@@ -6,24 +6,104 @@
  * One system for the whole interface (principles from the taste-skill, adapted to a tool):
  * the "Frost and slate" palette, where teal marks only the main action and citations;
  * Geist for text and Geist Mono for numbers; sharp corners, as fits finance.
+ *
+ * Colors are variables so the dark theme is its own set of steps from the same hues,
+ * not an automatic inversion. It follows the system unless the user picked a theme
+ * (data-theme on <html>, which wins both ways).
  */
-@theme {
-  --color-bg: #f7f9fa;
-  --color-surface: #ecf0f2;
-  --color-panel: #ffffff;
-  --color-line: #d9e0e3;
-  --color-line-strong: #b9c4c9;
-  --color-ink: #1f3038;
-  --color-muted: #5d6b72;
-  --color-faint: #86939a;
-  --color-accent: #0d7480;
-  --color-accent-ink: #ffffff;
-  --color-accent-soft: #e2f0f1;
-  --color-warn: #7a5200;
-  --color-warn-soft: #f8efd9;
-  --color-danger: #a12a1f;
-  --color-danger-soft: #fbeae7;
+:root {
+  color-scheme: light;
+  --bg: #f7f9fa;
+  --surface: #ecf0f2;
+  --panel: #ffffff;
+  --line: #d9e0e3;
+  --line-strong: #b9c4c9;
+  --ink: #1f3038;
+  --muted: #5d6b72;
+  --faint: #7d8a91;
+  --accent: #0d7480;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2f0f1;
+  --warn: #7a5200;
+  --warn-soft: #f8efd9;
+  --danger: #a12a1f;
+  --danger-soft: #fbeae7;
+  --shadow: rgb(31 48 56 / 0.12);
+  /* Chart series, validated with the dataviz checker (light surface). */
+  --viz-searchable: #008f95;
+  --viz-progress: #f2a600;
+  --viz-failed: #c4342b;
+  --skeleton: #e3e9ec;
+}
 
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #0e1619;
+    --surface: #18242a;
+    --panel: #131d21;
+    --line: #223238;
+    --line-strong: #3a4c54;
+    --ink: #e4ecef;
+    --muted: #a3b4ba;
+    --faint: #7b8e95;
+    --accent: #2fa8b3;
+    --accent-ink: #04262a;
+    --accent-soft: #10343a;
+    --warn: #e5b866;
+    --warn-soft: #33280f;
+    --danger: #f2928a;
+    --danger-soft: #3a1d1a;
+    --shadow: rgb(0 0 0 / 0.4);
+    --viz-searchable: #1a9ea6;
+    --viz-progress: #d28e05;
+    --viz-failed: #ef5a6f;
+    --skeleton: #1e2c32;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1619;
+  --surface: #18242a;
+  --panel: #131d21;
+  --line: #223238;
+  --line-strong: #3a4c54;
+  --ink: #e4ecef;
+  --muted: #a3b4ba;
+  --faint: #7b8e95;
+  --accent: #2fa8b3;
+  --accent-ink: #04262a;
+  --accent-soft: #10343a;
+  --warn: #e5b866;
+  --warn-soft: #33280f;
+  --danger: #f2928a;
+  --danger-soft: #3a1d1a;
+  --shadow: rgb(0 0 0 / 0.4);
+  --viz-searchable: #1a9ea6;
+  --viz-progress: #d28e05;
+  --viz-failed: #ef5a6f;
+  --skeleton: #1e2c32;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+@theme {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
@@ -127,7 +207,7 @@
       background: var(--color-bg);
     }
     .btn-dark:not(:disabled):hover {
-      background: color-mix(in oklab, var(--color-ink) 86%, white);
+      background: color-mix(in oklab, var(--color-ink) 86%, var(--color-bg));
     }
     .link:hover {
       background-size: 100% 1px;
@@ -162,6 +242,18 @@
     }
   }
 
+  /* Placeholder blocks while data loads: a slow pulse, still under reduced motion. */
+  .skeleton {
+    border-radius: var(--radius-sm);
+    background: var(--skeleton);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
   .spinner {
     width: 0.875rem;
     height: 0.875rem;
@@ -185,6 +277,9 @@
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+  .skeleton {
+    animation: none;
   }
   .spinner {
     animation: none;
