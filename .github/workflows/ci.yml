@@ -1,4 +1,5 @@
-# Lint and the full test suite on every pull request and on pushes to main.
+# Lint, the full test suite and the production images, on every pull request
+# and on pushes to main.
 # No secrets: tests fake the LLM (scripted model), CVM, S3 and dados-b3, so they
 # spend no Gemini quota and need no API key.
 name: CI
@@ -100,3 +101,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The images that actually ship: a broken Dockerfile, a file missing from a COPY
+  # or a bad nginx.conf would otherwise only show up at deploy time.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      # .env.example supplies the rest, so it is checked against the compose file too;
+      # the required passwords (${VAR:?}) get throwaway values.
+      - name: docker-compose.yml is valid
+        env:
+          POSTGRES_PASSWORD: ci
+          RABBITMQ_PASSWORD: ci
+          S3_SECRET_KEY: ci
+        run: docker compose --env-file .env.example config --quiet
+      - name: Build the API image (runtime target)
+        run: docker build --target runtime -t analista-b3-api:ci backend
+      - name: The API image starts its app
+        run: docker run --rm analista-b3-api:ci python -c "import app.main"
+      - name: Build the web image
+        run: docker build -t analista-b3-web:ci frontend
+      # nginx resolves "api" when it starts: point it at localhost, no API needed.
+      - name: nginx accepts its config and sends the security headers
+        run: |
+          docker run --rm --add-host api:127.0.0.1 analista-b3-web:ci nginx -t
+          docker run -d --name web --add-host api:127.0.0.1 -p 8080:80 analista-b3-web:ci
+          for _ in $(seq 1 20); do curl -fs -o /dev/null http://localhost:8080/ && break; sleep 1; done
+          headers=$(curl -fsSI http://localhost:8080/)
+          echo "$headers"
+          for h in content-security-policy x-content-type-options x-frame-options referrer-policy; do
+            echo "$headers" | grep -qi "^$h:" || { echo "::error::missing header $h"; exit 1; }
+          done
+          if echo "$headers" | grep -qi '^server: nginx/'; then echo "::error::nginx version exposed"; exit 1; fi
+          docker rm -f web

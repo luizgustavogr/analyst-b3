@@ -1,0 +1,52 @@
+# Known vulnerabilities in the dependencies we ship.
+#
+# Runs when a lockfile changes, on main, and weekly: a CVE can be published for a
+# package we already use without any change on our side. Only runtime
+# dependencies are audited (dev tools never reach production), and npm fails only
+# from "high" up, so a low-severity advisory doesn't block every pull request.
+name: Security
+
+on:
+  pull_request:
+    paths:
+      - backend/uv.lock
+      - backend/pyproject.toml
+      - frontend/package-lock.json
+      - .github/workflows/security.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 9 * * 1" # Mondays, 06:00 in São Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      # The exact versions in uv.lock, without installing them.
+      - run: uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.txt
+      - run: uvx pip-audit --requirement requirements.txt --disable-pip --progress-spinner off
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - run: npm audit --omit=dev --audit-level=high

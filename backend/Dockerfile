@@ -1,8 +1,12 @@
+# uv, pinned (not :latest) so a build is repeatable. A stage of its own, because
+# Dependabot updates images named in FROM lines, not in COPY --from.
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+
 # ---- base: Python + uv + dependency manifests (shared by every target) ----
 FROM python:3.12-slim AS base
 
 # uv copied from the official image: installs dependencies much faster than pip.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=uv /uv /uvx /bin/
 
 WORKDIR /app
 
