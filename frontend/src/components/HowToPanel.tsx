@@ -41,8 +41,9 @@ const STEPS = [
     body: (
       <>
         Diga a empresa e o período: <span className="num text-ink">3T26</span>,{" "}
-        <span className="num text-ink">2025</span>. <Kbd>/</Kbd> leva ao campo, <Kbd>↵</Kbd> envia e{" "}
-        <Kbd>Shift</Kbd>+<Kbd>↵</Kbd> quebra a linha.
+        <span className="num text-ink">2025</span>. <Kbd>/</Kbd> no início do campo abre os comandos
+        (<span className="num text-ink">/lucro</span>, <span className="num text-ink">/pl</span>,{" "}
+        <span className="num text-ink">/agente</span>…); <Kbd>↵</Kbd> envia.
       </>
     ),
   },
