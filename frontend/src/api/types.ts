@@ -94,9 +94,11 @@ export type DocumentStatus =
   | "failed"
   | "duplicate";
 
+export type PanelStatus = DocumentStatus | "superseded" | "archived";
+
 export interface StatusCount {
   doc_type: string;
-  status: DocumentStatus;
+  status: PanelStatus;
   count: number;
 }
 
