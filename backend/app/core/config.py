@@ -76,8 +76,9 @@ class Settings(BaseSettings):
     market_timeout_seconds: float = 20.0
     market_daily_limit: int = 140
     # dados-b3's free plan is for personal use ("montar um serviço sobre os dados pede
-    # o Plano Empresarial"). Set to false before publishing the project for other people.
-    market_data_enabled: bool = True
+    # o Plano Empresarial"). Off by default: each person who runs the project turns it on
+    # for their own personal use (MARKET_DATA_ENABLED=true).
+    market_data_enabled: bool = False
 
     # Agent (/agent): at most this many LLM calls per question; the last one may
     # only answer (no more tools), so the loop always ends.

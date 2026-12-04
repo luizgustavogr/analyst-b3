@@ -22,4 +22,6 @@ if not _dev_url.database.endswith("_test"):
 # Routes that change state require X-Admin-Token (app/api/security.py). Tests run with
 # a known token; clients that call those routes send ADMIN_HEADERS.
 os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+# Market data is off by default (dados-b3 terms); tests use a fake provider with it on.
+os.environ["MARKET_DATA_ENABLED"] = "true"
 ADMIN_HEADERS = {"X-Admin-Token": os.environ["ADMIN_TOKEN"]}
