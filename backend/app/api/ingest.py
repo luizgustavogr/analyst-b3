@@ -8,10 +8,12 @@ from datetime import date, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.security import require_admin
 from app.db.models import IngestionJob, JobStatus
 from app.db.session import get_db
 from app.workers.dispatch import default_years, start_collection
@@ -59,7 +61,7 @@ class JobOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-@router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/ingest", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_admin)])
 def ingest(db: DbSession, request: IngestRequest | None = None) -> dict[str, str]:
     years = (request.years if request else None) or default_years()
     try:
@@ -69,6 +71,15 @@ def ingest(db: DbSession, request: IngestRequest | None = None) -> dict[str, str
             status.HTTP_503_SERVICE_UNAVAILABLE, "the job queue is unavailable"
         ) from exc
     return {"job_id": str(job.id), "status": job.status.value}
+
+
+@router.get("/jobs")
+def list_jobs(db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[JobOut]:
+    """The most recent jobs first (the operations panel)."""
+    jobs = db.scalars(
+        select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(limit)
+    ).all()
+    return [JobOut.model_validate(j) for j in jobs]
 
 
 @router.get("/jobs/{job_id}")

@@ -78,8 +78,12 @@ limits are reached (`LLM_DAILY_LIMIT=450`, `LLM_MINUTE_LIMIT=14`).
 
 ## Collecting data from CVM
 
+Routes that change state (collect, retry) require the `X-Admin-Token` header to match `ADMIN_TOKEN`
+in `.env`; with no token configured they refuse. Reading routes and questions stay open.
+
 ```bash
-curl -X POST localhost:8000/ingest -H 'content-type: application/json' -d '{"years": [2025, 2026]}'
+curl -X POST localhost:8000/ingest -H "X-Admin-Token: $ADMIN_TOKEN" \
+     -H 'content-type: application/json' -d '{"years": [2025, 2026]}'
 # -> {"job_id": "...", "status": "queued"}
 curl localhost:8000/jobs/<job_id>
 ```
@@ -154,8 +158,8 @@ Documents (the business view):
 
 ```bash
 curl 'localhost:8000/documents?status=failed'           # also ?ticker=PETR4, &limit, &offset
-curl -X POST localhost:8000/documents/<id>/retry        # one document
-curl -X POST localhost:8000/documents/retry-failed      # every failed document
+curl -X POST localhost:8000/documents/<id>/retry -H "X-Admin-Token: $ADMIN_TOKEN"   # one
+curl -X POST localhost:8000/documents/retry-failed -H "X-Admin-Token: $ADMIN_TOKEN" # all failed
 ```
 
 Dead letter queues (operations; not exposed in the API):

@@ -1,6 +1,7 @@
 """run_agent: runs the graph and validates the answer's citations, like /ask."""
 
 import time
+from collections.abc import Iterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -55,7 +56,16 @@ class AgentResult(BaseModel):
     disclaimers: list[str] = []
 
 
-def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult:
+def agent_events(db: Session, question: str, purpose: str = "agent") -> Iterator[dict[str, Any]]:
+    """The agent's run as events, as they happen (for /agent/stream):
+
+    - step: the model decided to call a tool (tool, args)
+    - tool_result: that tool returned (tool, summary)
+    - answering: the model is writing the final answer
+    - answer: the complete AgentResult, the same /agent returns
+
+    run_agent consumes these same events, so streaming and non-streaming can't diverge.
+    """
     started = time.monotonic()
     settings = get_settings()
     provider = get_provider()
@@ -63,13 +73,56 @@ def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult
     graph = build_graph(
         db, provider, build_tools(db, registry), settings.agent_max_llm_calls, registry, purpose
     )
-    state = graph.invoke(
-        {"messages": [("user", question)], "llm_calls": 0, "input_tokens": 0, "output_tokens": 0}
-    )
+    initial = {
+        "messages": [("user", question)],
+        "llm_calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+    }
+    state: dict[str, Any] = initial
+    for mode, chunk in graph.stream(initial, stream_mode=["updates", "values"]):
+        if mode == "values":
+            state = chunk
+            continue
+        if "agent" in chunk:
+            message = chunk["agent"]["messages"][-1]
+            calls = message.tool_calls or []
+            if len(calls) == 1 and calls[0]["name"] == "responder":
+                yield {"type": "answering"}
+            for c in calls:
+                if c["name"] != "responder":
+                    yield {"type": "step", "tool": c["name"], "args": c["args"]}
+        if "tools" in chunk:
+            for message in chunk["tools"]["messages"]:
+                if message.name != "responder":
+                    content = str(message.content)
+                    yield {"type": "tool_result", "tool": message.name, "summary": content[:160]}
+
     final = final_answer(state)
     if final is None:
         raise AgentFailed("the agent ended without calling responder")
+    result = _result(question, final, state, registry, provider.model_name, started)
+    yield {"type": "answer", "result": result}
 
+
+def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult:
+    result = None
+    for event in agent_events(db, question, purpose):
+        if event["type"] == "answer":
+            result = event["result"]
+    if result is None:
+        raise AgentFailed("the agent produced no answer")
+    return result
+
+
+def _result(
+    question: str,
+    final: dict[str, Any],
+    state: dict[str, Any],
+    registry: SourceRegistry,
+    model: str,
+    started: float,
+) -> AgentResult:
     cited = [i for i in dict.fromkeys(final.get("ids") or []) if i in registry.sources]
     invented = set(final.get("ids") or []) - registry.sources.keys()
     if invented:
@@ -89,7 +142,7 @@ def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult
         llm_ms=registry.llm_ms,
         input_tokens=state["input_tokens"],
         output_tokens=state["output_tokens"],
-        model=provider.model_name,
+        model=model,
         elapsed_ms=int((time.monotonic() - started) * 1000),
         disclaimers=(
             [MARKET_DISCLAIMER] if any(registry.sources[i].kind == "market" for i in cited) else []

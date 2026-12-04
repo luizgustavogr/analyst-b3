@@ -327,3 +327,57 @@ def test_market_data_can_be_switched_off(db: Session, monkeypatch):
 
     assert "dados_mercado" not in provider.model.offered[0]
     assert "metricas_cvm" in provider.model.offered[0]
+
+
+# ---------------------------------------------------------------- streaming
+
+
+def stream_events(question: str) -> list[tuple[str, dict]]:
+    import json
+
+    with client.stream("POST", "/agent/stream", json={"question": question}) as r:
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("text/event-stream")
+        text = "".join(r.iter_text())
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def test_stream_shows_each_step_then_the_same_result_as_agent(db: Session, weg, monkeypatch):
+    use(
+        monkeypatch,
+        [
+            ai(
+                call(
+                    "metricas_cvm",
+                    empresa="WEG",
+                    metricas=["lucro_liquido_controladores"],
+                    periodo="3T26",
+                )
+            ),
+            ai(call("responder", encontrou=True, resposta="Lucro de R$ 1,67 bilhão.", ids=["F1"])),
+        ],
+    )
+
+    events = stream_events("Quanto a WEG lucrou no 3T26?")
+
+    assert [name for name, _ in events] == ["step", "tool_result", "answering", "answer"]
+    assert events[0][1]["tool"] == "metricas_cvm"
+    assert "1665222000" in events[1][1]["summary"]
+    answer = events[-1][1]
+    assert answer["grounded"] and [c["id"] for c in answer["citations"]] == ["F1"]
+
+
+def test_stream_reports_quota_exhaustion_as_an_event(db: Session, monkeypatch):
+    use(monkeypatch, [ai(call("responder", encontrou=False, resposta="x", ids=[]))])
+    monkeypatch.setattr(get_settings(), "llm_daily_limit", 1)
+    monkeypatch.setattr(get_settings(), "gemini_model", "fake-agent")
+    quota.reserve(db, "fake-agent", "ask")
+
+    ((name, data),) = stream_events("lucro?")
+
+    assert name == "error"
+    assert data["status"] == 429 and data["retry_after"] > 0

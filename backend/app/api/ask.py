@@ -4,16 +4,18 @@ POST /ask answers synchronously (one LLM call at most); GET /usage shows how
 much of the free-tier LLM quota is left today.
 """
 
+import json
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.agent.service import AgentResult, run_agent
+from app.agent.service import AgentResult, agent_events, run_agent
 from app.core.logging import get_logger
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
 from app.llm import quota
 from app.llm.provider import LLMNotConfigured
 from app.rag.service import AskResult, LLMFailed, answer_question
@@ -86,3 +88,49 @@ def agent(request: AskRequest, db: DbSession) -> AgentResult:
     except Exception as exc:  # the LLM call or the graph failed
         log.exception("agent_failed")
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "falha ao executar o agente") from exc
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+@router.post("/agent/stream")
+def agent_stream(request: AskRequest) -> StreamingResponse:
+    """The agent's steps as Server-Sent Events, as they happen, ending with an `answer`
+    event that carries the same result /agent returns.
+
+    The HTTP status is sent before the agent runs, so failures come as an `error`
+    event with the status the plain route would use (429 with retry_after, 503, 502).
+    """
+    question = request.question.strip()
+
+    def events():
+        # Its own session: the request's may be closed before the stream ends.
+        with SessionLocal() as db:
+            try:
+                for event in agent_events(db, question):
+                    if event["type"] == "answer":
+                        yield _sse("answer", event["result"].model_dump(mode="json"))
+                    else:
+                        yield _sse(event["type"], event)
+            except quota.QuotaExceeded as exc:
+                yield _sse(
+                    "error",
+                    {
+                        "status": 429,
+                        "detail": f"limite {exc.scope} de chamadas ao LLM atingido",
+                        "retry_after": exc.retry_after_seconds,
+                    },
+                )
+            except LLMNotConfigured as exc:
+                yield _sse("error", {"status": 503, "detail": str(exc)})
+            except Exception:
+                log.exception("agent_stream_failed")
+                yield _sse("error", {"status": 502, "detail": "falha ao executar o agente"})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        # No caching or proxy buffering: each event must reach the browser right away.
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

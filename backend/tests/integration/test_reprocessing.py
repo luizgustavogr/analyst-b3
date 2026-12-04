@@ -12,9 +12,10 @@ from app.core.config import get_settings
 from app.db.models import Company, Document, DocumentStatus
 from app.main import app
 from app.workers import collect, dlq
+from tests.conftest import ADMIN_HEADERS
 from tests.integration.conftest import FakeCvm, FakeStorage
 
-client = TestClient(app)
+client = TestClient(app, headers=ADMIN_HEADERS)
 
 
 def make_documents(db: Session) -> dict[str, Document]:
@@ -210,3 +211,49 @@ def test_purge_requires_confirmation(stage: str):
     assert dlq.main(["purge", "collect"]) == 1  # no --yes: refused before touching anything
     assert dlq.purge(stage) == 1
     assert dlq.list_dead(stage) == []
+
+
+# ---------------------------------------------------------------- operations panel
+
+
+def test_summary_counts_documents_by_type_and_status(db: Session):
+    make_documents(db)
+
+    rows = client.get("/documents/summary").json()
+
+    assert {"doc_type": "Press-release", "status": "failed", "count": 3} in rows
+    assert {"doc_type": "Press-release", "status": "downloaded", "count": 1} in rows
+
+
+def test_pdf_is_served_inline_so_links_can_open_at_a_page(db: Session, monkeypatch):
+    from app.api import documents as documents_api
+
+    class Storage:
+        def get(self, key):
+            assert key == "ipe/9512/3.pdf"
+            return b"%PDF-1.6 fake"
+
+    monkeypatch.setattr(documents_api, "get_storage", lambda: Storage())
+    doc = make_documents(db)["downloaded"]
+
+    r = client.get(f"/documents/{doc.id}/pdf")
+
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("inline")
+    assert r.content == b"%PDF-1.6 fake"
+
+
+def test_pdf_of_a_document_not_downloaded_is_404(db: Session):
+    doc = make_documents(db)["failed_download"]
+
+    assert client.get(f"/documents/{doc.id}/pdf").status_code == 404
+
+
+def test_jobs_are_listed_newest_first(db: Session, published):
+    first = client.post("/ingest", json={"years": [2025]}).json()["job_id"]
+    second = client.post("/ingest", json={"years": [2026]}).json()["job_id"]
+
+    jobs = client.get("/jobs").json()
+
+    assert [j["id"] for j in jobs][:2] == [second, first]
