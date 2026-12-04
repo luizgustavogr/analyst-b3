@@ -18,3 +18,8 @@ if not _dev_url.database.endswith("_test"):
     os.environ["DATABASE_URL"] = _dev_url.set(
         database=f"{_dev_url.database}_test"
     ).render_as_string(hide_password=False)
+
+# Routes that change state require X-Admin-Token (app/api/security.py). Tests run with
+# a known token; clients that call those routes send ADMIN_HEADERS.
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+ADMIN_HEADERS = {"X-Admin-Token": os.environ["ADMIN_TOKEN"]}

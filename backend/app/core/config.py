@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     embedding_context_header: bool = True
     embed_time_limit_seconds: int = 900
 
+    # Required (X-Admin-Token header) by routes that change state: collect, retry.
+    # Unset = those routes refuse.
+    admin_token: str | None = None
+
     gemini_api_key: str | None = None
     # gemini-3.5-flash-lite: the free-tier model with the largest quota on this
     # project (500 calls/day, 15/minute; the other free models allow 20/day).

@@ -8,13 +8,15 @@ command `python -m app.workers.dlq`.
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
-from sqlalchemy import any_, select
+from sqlalchemy import any_, func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.security import require_admin
 from app.db.models import Company, Document, DocumentStatus
 from app.db.session import get_db
+from app.storage.s3 import get_storage
 from app.workers.dispatch import NotRetryable, retry_document, retry_stage
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -72,7 +74,9 @@ def list_documents(
     return [DocumentOut.of(doc) for doc in db.scalars(query)]
 
 
-@router.post("/retry-failed", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/retry-failed", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_admin)]
+)
 def retry_failed(db: DbSession) -> dict[str, int]:
     """Retries every failed document whose failed stage supports retrying."""
     failed = db.scalars(select(Document).where(Document.status == DocumentStatus.FAILED)).all()
@@ -84,7 +88,11 @@ def retry_failed(db: DbSession) -> dict[str, int]:
     return {"retried": retried, "not_retryable": len(failed) - retried}
 
 
-@router.post("/{document_id}/retry", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/{document_id}/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_admin)],
+)
 def retry(document_id: int, db: DbSession) -> DocumentOut:
     doc = db.get(Document, document_id)
     if doc is None:
@@ -94,3 +102,38 @@ def retry(document_id: int, db: DbSession) -> DocumentOut:
     except NotRetryable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     return DocumentOut.of(doc)
+
+
+class StatusCount(BaseModel):
+    doc_type: str
+    status: DocumentStatus
+    count: int
+
+
+@router.get("/summary")
+def summary(db: DbSession) -> list[StatusCount]:
+    """How many documents are at each pipeline stage, by type (the operations panel)."""
+    rows = db.execute(
+        select(Document.doc_type, Document.status, func.count())
+        .group_by(Document.doc_type, Document.status)
+        .order_by(Document.doc_type, Document.status)
+    ).all()
+    return [StatusCount(doc_type=t, status=s, count=n) for t, s, n in rows]
+
+
+@router.get("/{document_id}/pdf")
+def pdf(document_id: int, db: DbSession) -> Response:
+    """The stored PDF, shown in the browser (not downloaded), so a citation link can
+    open it at the cited page with #page=N. CVM's own link forces a download."""
+    doc = db.get(Document, document_id)
+    if doc is None or doc.storage_key is None:  # a duplicate points to the original's file
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "PDF not available")
+    content = get_storage().get(doc.storage_key)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="cvm-{doc.source_id}.pdf"',
+            "Cache-Control": "private, max-age=86400",  # a filed PDF never changes
+        },
+    )

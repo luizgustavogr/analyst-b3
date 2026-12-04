@@ -10,8 +10,9 @@ from app.db.models import IngestionJob, JobStatus
 from app.db.session import get_db
 from app.main import app
 from app.workers import dispatch
+from tests.conftest import ADMIN_HEADERS
 
-client = TestClient(app)
+client = TestClient(app, headers=ADMIN_HEADERS)
 
 
 class FakeSession:

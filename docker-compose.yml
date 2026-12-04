@@ -196,6 +196,32 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # Web interface: the React build served by nginx, which forwards /api to the API.
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+  # Frontend development with hot reload (profile "dev"):
+  # docker compose --profile dev up web-dev  ->  http://localhost:5173
+  web-dev:
+    profiles: ["dev"]
+    image: node:lts-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev"
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      # Container's own node_modules, so it never mixes with the host's.
+      - /app/node_modules
+    depends_on:
+      - api
+
 volumes:
   postgres_data:
   rabbitmq_data:
