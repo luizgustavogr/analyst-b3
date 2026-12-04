@@ -1,16 +1,41 @@
-# Analyst B3
+# Analista B3
 
 [![CI](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0d7480.svg)](LICENSE)
 
-An assistant that answers questions about companies listed on B3 (the Brazilian stock exchange)
-using the public filings published by CVM, Brazil's securities regulator (quarterly and annual
-reports, investor relations releases), always citing the source document and page.
+Ask in Portuguese about Petrobras, Vale, Itaú, WEG and Ambev, and get answers built only from
+the public filings those companies send to CVM, Brazil's securities regulator, with every
+number linked to its source: the exact page of the PDF, or the line of the financial
+statements.
 
-Architecture and system design decisions: [decision document](https://claude.ai/artifact/4WDqYD8NGgC6wAPGguwakd) (in Portuguese)
+![The research agent answering whether Petrobras' P/E is above or below Vale's: each step is
+streamed live, and each citation in the answer jumps to its source](docs/images/agent.gif)
+
+- **Cited answers (`/ask`).** Hybrid search (vectors + full text) over the filings, plus exact
+  figures from the quarterly and annual statements. Each claim carries its source inline,
+  `[F1]`, `[P2]`, and ids the model invents are dropped before you see them.
+- **A research agent (`/agent`).** For questions that need several steps: it picks its tools
+  (filings, CVM figures, market multiples, a calculator that never rounds), and you watch
+  each step as it happens.
+- **A pipeline you can operate.** Collection, download, parsing and embedding run as queued
+  workers with retries and dead-letter queues; the operations page shows where every document
+  is and lets you collect or reprocess with an admin token.
+- **Measured, not assumed.** A labeled evaluation set scores interpretation, retrieval and
+  answers layer by layer ([Evaluation](#evaluation)).
+- **Free to run.** Gemini's free tier for generation, guarded by a quota counter; embeddings
+  run locally on ONNX Runtime. No paid service anywhere.
+
+| Answer with CVM figures (light theme) | Operations panel |
+| --- | --- |
+| ![Answer about Petrobras' 4Q25 net income with two CVM figures](docs/images/ask-light.png) | ![Operations page: headline numbers and a bar per document type](docs/images/ops-light.png) |
+| **Agent answer and its sources (dark theme)** | **On a phone** |
+| ![Agent timeline, answer and market sources in the dark theme](docs/images/agent-dark.png) | ![Operations page on a 390px screen, dark theme](docs/images/ops-phone-dark.png) |
+
+Architecture and design decisions: [decision document](https://claude.ai/artifact/4WDqYD8NGgC6wAPGguwakd) (in Portuguese).
 
 ## Stack
 
-Python 3.12 · FastAPI · PostgreSQL + pgvector · RabbitMQ + Celery · LangChain ·
+Python 3.12 · FastAPI · PostgreSQL + pgvector · RabbitMQ + Celery · LangChain · LangGraph ·
 Gemini (generation) · multilingual-e5-base (local embeddings) · Sentry · Docker
 React · TypeScript · Vite · Tailwind CSS · TanStack Query (web interface, served by nginx)
 
@@ -20,7 +45,7 @@ React · TypeScript · Vite · Tailwind CSS · TanStack Query (web interface, se
 analista-b3/
 ├── docker-compose.yml   # Postgres, RabbitMQ, SeaweedFS, migrations, API, workers, scheduler, web
 ├── .env.example         # copy to .env
-├── frontend/          # React interface (Vite): questions, agent steps, ops panel
+├── frontend/            # React interface (Vite): questions, agent steps, ops panel
 └── backend/
     ├── app/
     │   ├── api/         # FastAPI routes
@@ -32,24 +57,50 @@ analista-b3/
     │   ├── embedding/   # chunks -> vectors (multilingual-e5-base on ONNX Runtime)
     │   ├── workers/     # Celery: collection, parsing, embedding
     │   ├── llm/         # LLM interface (Gemini) + free-tier quota guard
-    │   └── rag/         # question -> filters, hybrid search, CVM facts, cited answer
+    │   ├── rag/         # question -> filters, hybrid search, CVM facts, cited answer
+    │   ├── agent/       # LangGraph research agent and its tools
+    │   ├── market/      # market data (dados-b3), off by default
+    │   └── eval/        # evaluation harness
     ├── alembic/         # database migrations
     └── tests/
 ```
 
 ## Running
 
-Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [uv](https://docs.astral.sh/uv/).
+Only [Docker](https://www.docker.com/products/docker-desktop/) is needed.
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+1. **Configure.**
 
-- Web interface: http://localhost:8080 (questions, agent, operations panel)
-- API: http://localhost:8000/docs
-- Health: http://localhost:8000/health and http://localhost:8000/health/ready
-- RabbitMQ management UI: http://localhost:15672 (user/password from `.env`)
+   ```bash
+   cp .env.example .env
+   ```
+
+   In `.env`, set:
+   - `GEMINI_API_KEY`: a free key from [Google AI Studio](https://aistudio.google.com/apikey).
+   - `ADMIN_TOKEN`: any long random value (`openssl rand -hex 24`). It unlocks collecting and
+     reprocessing; without it those actions are refused.
+   - The Postgres and RabbitMQ passwords: the defaults (`analista`) are for a local machine
+     only. Change them before exposing any port beyond it.
+
+2. **Start.**
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+3. **Collect.** Open http://localhost:8080/operacao, paste the admin token and collect, for
+   example, `2025, 2026`. The workers download, parse and embed the filings; the panel shows
+   progress. The first run also downloads the e5 model (~1.1 GB) once.
+
+4. **Ask** at http://localhost:8080.
+
+Other addresses: API docs at http://localhost:8000/docs, health at
+http://localhost:8000/health/ready, RabbitMQ at http://localhost:15672.
+
+**Market data is off by default.** Quotes and multiples come from
+[dados-b3](https://dadosb3.com), an independent project whose free plan is for personal use
+only. To use it yourself, set `MARKET_DATA_ENABLED=true`; never turn it on to serve other
+people. Without it, the agent says market data isn't available and answers the rest.
 
 ## Asking questions
 
@@ -201,8 +252,9 @@ covered companies.
 
 **dados-b3 terms:** its free plan is for personal use (queries, analysis, backtests); "montar um
 serviço sobre os dados" (building a service on the data) requires its enterprise plan. Running this
-project on your own machine fits personal use. **Before publishing it for other people, set
-`MARKET_DATA_ENABLED=false`**: the market tool leaves the agent and everything else keeps working.
+project on your own machine fits personal use, so the switch is **off by default** and each person
+turns it on for themselves (`MARKET_DATA_ENABLED=true`). Never turn it on in a deployment that
+serves other people. With it off, the market tool leaves the agent and everything else keeps working.
 Answers that use market data carry dados-b3's disclaimer (independent project, not affiliated with
 B3 or CVM, not investment advice).
 
@@ -286,3 +338,8 @@ After changing dependencies in `pyproject.toml`, refresh the lockfile and rebuil
 docker compose run --rm dev uv lock
 docker compose build
 ```
+
+## License
+
+[MIT](LICENSE). Filings are public documents from CVM; market data belongs to dados-b3 and
+follows its own terms. Nothing here is investment advice.
