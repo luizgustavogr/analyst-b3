@@ -12,6 +12,7 @@ from app.agent.tools import SourceRegistry, build_tools
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.llm.provider import get_provider
+from app.rag.citations import inline_ids, reconcile
 
 log = get_logger(__name__)
 
@@ -123,14 +124,16 @@ def _result(
     model: str,
     started: float,
 ) -> AgentResult:
-    cited = [i for i in dict.fromkeys(final.get("ids") or []) if i in registry.sources]
-    invented = set(final.get("ids") or []) - registry.sources.keys()
+    listed = final.get("ids") or []
+    text = final.get("resposta", "")
+    answer, cited = reconcile(text, listed, registry.sources.keys())
+    invented = set(listed + inline_ids(text)) - registry.sources.keys()
     if invented:
         log.warning("agent_invented_citations", ids=sorted(invented), question=question)
     found = bool(final.get("encontrou"))
     return AgentResult(
         question=question,
-        answer=final.get("resposta", ""),
+        answer=answer,
         found=found,
         grounded=found and bool(cited),
         citations=[

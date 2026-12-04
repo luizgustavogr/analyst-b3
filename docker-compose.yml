@@ -80,6 +80,9 @@ services:
       S3_ENDPOINT_URL: http://seaweedfs:8333
     ports:
       - "8000:8000"
+    volumes:
+      # The e5 model (~1.1 GB) for question embeddings: downloaded once, not on every rebuild.
+      - hf_cache:/home/app/.cache/huggingface
     depends_on:
       migrate:
         condition: service_completed_successfully

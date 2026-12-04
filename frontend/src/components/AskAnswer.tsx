@@ -1,16 +1,17 @@
+import type { ReactNode } from "react";
 import type { AskResult } from "../api/types";
 import { seconds } from "../lib/format";
+import { AnswerText } from "./AnswerText";
 import { FactCard, PassageCard } from "./Citations";
 
 export function Badges({ found, grounded }: { found: boolean; grounded: boolean }) {
-  if (!found) {
-    return <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">não encontrado</span>;
-  }
+  const base = "rounded-sm px-2 py-0.5 text-xs font-medium";
+  if (!found) return <span className={`${base} bg-surface text-muted`}>não encontrado</span>;
   return grounded ? (
-    <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">com fontes</span>
+    <span className={`${base} bg-accent-soft text-accent`}>com fontes</span>
   ) : (
     <span
-      className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
+      className={`${base} bg-warn-soft text-warn`}
       title="O modelo disse ter encontrado, mas nenhuma fonte citada era válida"
     >
       sem fonte válida
@@ -18,45 +19,75 @@ export function Badges({ found, grounded }: { found: boolean; grounded: boolean 
   );
 }
 
+/** The answer card shared by both modes: badge, timing, text with citation buttons. */
+export function AnswerCard({
+  found,
+  grounded,
+  meta,
+  answer,
+  ids,
+  children,
+}: {
+  found: boolean;
+  grounded: boolean;
+  meta: string;
+  answer: string;
+  ids: Set<string>;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="card enter p-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <Badges found={found} grounded={grounded} />
+        <span className="num text-xs text-faint">{meta}</span>
+      </div>
+      <AnswerText text={answer} ids={ids} />
+      {children}
+    </div>
+  );
+}
+
+export function SourceSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="enter">
+      <h3 className="mb-3 text-xs font-medium tracking-wider text-muted uppercase">{title}</h3>
+      <ul className="grid gap-3 sm:grid-cols-2">{children}</ul>
+    </div>
+  );
+}
+
 export function AskAnswer({ result }: { result: AskResult }) {
   const { interpretation: i } = result;
+  const ids = new Set([...result.facts, ...result.passages].map((c) => c.id));
   return (
-    <section className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <Badges found={result.found} grounded={result.grounded} />
-          <span className="text-xs text-slate-400">
-            {seconds(result.elapsed_ms)}
-            {result.model ? ` · ${result.model}` : " · sem chamada ao LLM"}
-          </span>
-        </div>
-        <p className="whitespace-pre-line text-slate-800">{result.answer}</p>
-        <p className="mt-3 text-xs text-slate-400">
+    <section className="space-y-6">
+      <AnswerCard
+        found={result.found}
+        grounded={result.grounded}
+        meta={`${seconds(result.elapsed_ms)}${result.model ? ` · ${result.model}` : " · sem chamada ao LLM"}`}
+        answer={result.answer}
+        ids={ids}
+      >
+        <p className="mt-4 border-t border-line pt-3 text-xs text-faint">
           Entendi: {i.tickers.length ? i.tickers.join(" e ") : "qualquer empresa"} ·{" "}
           {i.period ?? "qualquer período"}
-          {i.metrics.length ? ` · ${i.metrics.join(", ")}` : ""}
+          {i.metrics.length ? ` · ${i.metrics.map((m) => m.replaceAll("_", " ")).join(", ")}` : ""}
         </p>
-      </div>
+      </AnswerCard>
 
       {result.facts.length > 0 && (
-        <div>
-          <h3 className="mb-2 text-sm font-semibold text-slate-700">Números da CVM</h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {result.facts.map((f) => (
-              <FactCard key={f.id} f={f} />
-            ))}
-          </ul>
-        </div>
+        <SourceSection title="Números da CVM">
+          {result.facts.map((f) => (
+            <FactCard key={f.id} f={f} />
+          ))}
+        </SourceSection>
       )}
       {result.passages.length > 0 && (
-        <div>
-          <h3 className="mb-2 text-sm font-semibold text-slate-700">Trechos citados</h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {result.passages.map((p) => (
-              <PassageCard key={p.id} p={p} />
-            ))}
-          </ul>
-        </div>
+        <SourceSection title="Trechos citados">
+          {result.passages.map((p) => (
+            <PassageCard key={p.id} p={p} />
+          ))}
+        </SourceSection>
       )}
     </section>
   );

@@ -7,13 +7,31 @@ export function UsageBadge() {
   const { data } = useQuery({ queryKey: ["usage"], queryFn: api.usage, refetchInterval: 30_000 });
   if (!data) return null;
   const left = Math.max(0, data.daily_limit - data.calls_today);
-  const low = left < data.daily_limit * 0.1;
+  const share = left / data.daily_limit;
+  const low = share < 0.1;
   return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs ${low ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}
-      title={`Renova em ${formatDateTime(data.resets_at)}`}
+    <div
+      className="flex items-center gap-2.5 text-xs text-muted"
+      title={`Chamadas ao Gemini restantes hoje (plano gratuito). Renova em ${formatDateTime(data.resets_at)}.`}
     >
-      {left} de {data.daily_limit} chamadas ao Gemini hoje
-    </span>
+      <span className="hidden sm:inline">Gemini hoje</span>
+      <span
+        className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-surface sm:block"
+        role="meter"
+        aria-label="Chamadas ao Gemini restantes hoje"
+        aria-valuemin={0}
+        aria-valuemax={data.daily_limit}
+        aria-valuenow={left}
+      >
+        <span
+          className={`block h-full origin-left rounded-full ${low ? "bg-warn" : "bg-accent"}`}
+          style={{ transform: `scaleX(${share})` }}
+        />
+      </span>
+      <span className={`num ${low ? "text-warn" : "text-ink"}`}>
+        {left}
+        <span className="text-faint">/{data.daily_limit}</span>
+      </span>
+    </div>
   );
 }

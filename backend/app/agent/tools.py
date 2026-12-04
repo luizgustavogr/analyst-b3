@@ -106,7 +106,10 @@ class CalcArgs(BaseModel):
 
 class AnswerArgs(BaseModel):
     encontrou: bool = Field(description="true só se as fontes respondem à pergunta")
-    resposta: str = Field(description="resposta final em português, sem escrever os ids")
+    resposta: str = Field(
+        description="resposta final em português, com o id da fonte entre colchetes logo "
+        'depois de cada número ou afirmação, ex.: "lucro de R$ 1,6 bilhão [F1]"'
+    )
     ids: list[str] = Field(description='ids das fontes usadas, ex.: ["F1", "M1", "C1"]')
 
 
