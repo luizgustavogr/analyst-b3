@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CompanySummary } from "../api/types";
+import { type Draft, EMPTY_DRAFT } from "../lib/draft";
 import { COMPANIES, type Company, examplesFor } from "../lib/companies";
 import { formatDate, quarter } from "../lib/format";
 
@@ -68,6 +69,8 @@ export function QuestionForm({
   onSubmit,
   companies,
   compact = false,
+  draft: outerDraft,
+  onDraftChange,
 }: {
   busy: boolean;
   onSubmit: (question: string, mode: Mode) => void;
@@ -75,10 +78,20 @@ export function QuestionForm({
   companies?: CompanySummary[];
   /** Once an answer is on screen, the board shrinks to a row of chips. */
   compact?: boolean;
+  /** Held by the caller so it outlives this form; without it the form keeps its own. */
+  draft?: Draft;
+  onDraftChange?: (draft: Draft) => void;
 }) {
-  const [question, setQuestion] = useState("");
-  const [mode, setMode] = useState<Mode>("ask");
-  const [company, setCompany] = useState<Company | null>(null);
+  const [ownDraft, setOwnDraft] = useState<Draft>(EMPTY_DRAFT);
+  const { question, mode, company } = outerDraft ?? ownDraft;
+  const update = (change: Partial<Draft>) => {
+    const next = { ...(outerDraft ?? ownDraft), ...change };
+    if (onDraftChange) onDraftChange(next);
+    else setOwnDraft(next);
+  };
+  const setQuestion = (value: string) => update({ question: value });
+  const setMode = (value: Mode) => update({ mode: value });
+  const setCompany = (value: Company | null) => update({ company: value });
   const field = useRef<HTMLTextAreaElement>(null);
   const valid = question.trim().length >= 3;
   const submit = () => {

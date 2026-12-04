@@ -1,79 +1,27 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { ApiError, api } from "../api/client";
-import { streamAgent } from "../api/sse";
-import type { AgentResult } from "../api/types";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api/client";
 import { AgentRun } from "../components/AgentRun";
-import type { TimedStep } from "../lib/timeline";
 import { AskAnswer } from "../components/AskAnswer";
 import { AnswerSkeleton } from "../components/Skeleton";
 import { ErrorMessage } from "../components/ErrorMessage";
-import { type Mode, QuestionForm } from "../components/QuestionForm";
+import { QuestionForm } from "../components/QuestionForm";
+import { useAskSession } from "../lib/askSession";
 
 export function AskPage() {
-  const queryClient = useQueryClient();
   // The board's numbers change only when new filings are processed: no refetching.
   const companies = useQuery({ queryKey: ["companies"], queryFn: api.companies, staleTime: Infinity });
-  const [mode, setMode] = useState<Mode | null>(null);
-  const ask = useMutation({
-    mutationFn: api.ask,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["usage"] }),
-  });
-
-  // The agent streams its steps, so its state is built event by event, each stamped
-  // with when it arrived (for the timeline's durations).
-  const [startedAt, setStartedAt] = useState(0);
-  const [steps, setSteps] = useState<TimedStep[]>([]);
-  const [agentResult, setAgentResult] = useState<AgentResult | null>(null);
-  const [finishedAt, setFinishedAt] = useState<number | null>(null);
-  const [agentError, setAgentError] = useState<unknown>(null);
-  const [agentBusy, setAgentBusy] = useState(false);
-  const abort = useRef<AbortController | null>(null);
-
-  async function runAgent(question: string) {
-    abort.current?.abort();
-    const controller = new AbortController();
-    abort.current = controller;
-    setStartedAt(performance.now());
-    setSteps([]);
-    setAgentResult(null);
-    setFinishedAt(null);
-    setAgentError(null);
-    setAgentBusy(true);
-    try {
-      await streamAgent(
-        question,
-        (event) => {
-          const at = performance.now();
-          if (event.type === "answer") {
-            setAgentResult(event.result);
-            setFinishedAt(at);
-          } else if (event.type === "error") {
-            setAgentError(new ApiError(event.status, event.detail, event.retry_after ?? null));
-          } else setSteps((previous) => [...previous, { ...event, at }]);
-        },
-        controller.signal,
-      );
-    } catch (error) {
-      if (!controller.signal.aborted) setAgentError(error);
-    } finally {
-      setFinishedAt((value) => value ?? performance.now());
-      setAgentBusy(false);
-      queryClient.invalidateQueries({ queryKey: ["usage"] });
-    }
-  }
+  // Draft, answer and agent run live above the routes: they survive a visit to Operação.
+  const { draft, setDraft, mode, ask, agent, busy, submit, cancelAgent } = useAskSession();
 
   return (
     <div className="space-y-8">
       <QuestionForm
-        busy={ask.isPending || agentBusy}
+        busy={busy}
         companies={companies.data}
         compact={mode !== null}
-        onSubmit={(question, chosen) => {
-          setMode(chosen);
-          if (chosen === "ask") ask.mutate(question);
-          else void runAgent(question);
-        }}
+        draft={draft}
+        onDraftChange={setDraft}
+        onSubmit={submit}
       />
 
       {mode === "ask" && ask.isPending && (
@@ -82,21 +30,22 @@ export function AskPage() {
       {mode === "ask" && ask.isError && <ErrorMessage error={ask.error} />}
       {mode === "ask" && ask.data && <AskAnswer result={ask.data} />}
 
-      {mode === "agent" && (agentBusy || agentResult || steps.length > 0) && (
+      {mode === "agent" && (agent.busy || agent.result || agent.steps.length > 0) && (
         <div className="space-y-2">
-          <AgentRun startedAt={startedAt} steps={steps} result={agentResult} finishedAt={finishedAt} />
-          {agentBusy && (
-            <button
-              type="button"
-              onClick={() => abort.current?.abort()}
-              className="link text-xs text-muted"
-            >
+          <AgentRun
+            startedAt={agent.startedAt}
+            steps={agent.steps}
+            result={agent.result}
+            finishedAt={agent.finishedAt}
+          />
+          {agent.busy && (
+            <button type="button" onClick={cancelAgent} className="link text-xs text-muted">
               Cancelar
             </button>
           )}
         </div>
       )}
-      {mode === "agent" && agentError !== null && <ErrorMessage error={agentError} />}
+      {mode === "agent" && agent.error !== null && <ErrorMessage error={agent.error} />}
     </div>
   );
 }
