@@ -79,8 +79,8 @@ Only [Docker](https://www.docker.com/products/docker-desktop/) is needed.
    - `GEMINI_API_KEY`: a free key from [Google AI Studio](https://aistudio.google.com/apikey).
    - `ADMIN_TOKEN`: any long random value (`openssl rand -hex 24`). It unlocks collecting and
      reprocessing; without it those actions are refused.
-   - The Postgres and RabbitMQ passwords: the defaults (`analista`) are for a local machine
-     only. Change them before exposing any port beyond it.
+   - `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` and `S3_SECRET_KEY`: random values, generated the
+     same way. They have no default, so `docker compose` refuses to start without them.
 
 2. **Start.**
 
@@ -95,7 +95,10 @@ Only [Docker](https://www.docker.com/products/docker-desktop/) is needed.
 4. **Ask** at http://localhost:8080.
 
 Other addresses: API docs at http://localhost:8000/docs, health at
-http://localhost:8000/health/ready, RabbitMQ at http://localhost:15672.
+http://localhost:8000/health/ready, RabbitMQ at http://localhost:15672. These, like Postgres
+and the S3 server, listen on `127.0.0.1` only: on a server, only the web port (8080) is
+reachable from outside. Docker's published ports bypass `ufw`, so that binding is what keeps
+them closed, not the firewall.
 
 **Market data is off by default.** Quotes and multiples come from
 [dados-b3](https://dadosb3.com), an independent project whose free plan is for personal use
