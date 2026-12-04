@@ -28,6 +28,9 @@ def test_calculator_does_arithmetic(expression, value):
         "10 ** 100",  # absurd exponents refused
         "1 / 0",
         "x" * 300,
+        "1e308 ** 2",  # float pow overflows (OverflowError)
+        "1e308 * 10",  # float mul gives inf without raising
+        "1e308 * 10 - 1e308 * 10",  # inf - inf = nan
     ],
 )
 def test_calculator_refuses_anything_but_arithmetic(expression):
