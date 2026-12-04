@@ -377,3 +377,33 @@ describe("leaving the Perguntas page", () => {
     expect(screen.getByRole("button", { name: "Itaú ITUB4" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("home and guide", () => {
+  it("the home page leads to the question page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    const { MemoryRouter } = await import("react-router");
+    const { HomePage } = await import("../pages/HomePage");
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /Começar a perguntar/ })).toHaveAttribute("href", "/perguntas");
+    expect(screen.getByRole("heading", { name: "Como funciona" })).toBeInTheDocument();
+  });
+
+  it("'Como usar' starts open, collapses, and remembers it", async () => {
+    const { HowToPanel } = await import("../components/HowToPanel");
+    localStorage.clear();
+    const { unmount } = render(<HowToPanel />);
+    const toggle = screen.getByRole("button", { name: /Como usar/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("heading", { name: "Confira a fonte" })).toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("heading", { name: "Confira a fonte" })).toBeNull();
+    unmount();
+    render(<HowToPanel />);
+    expect(screen.getByRole("button", { name: /Como usar/ })).toHaveAttribute("aria-expanded", "false");
+  });
+});

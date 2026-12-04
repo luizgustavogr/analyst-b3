@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CompanySummary } from "../api/types";
 import { type Draft, EMPTY_DRAFT } from "../lib/draft";
 import { COMPANIES, type Company, examplesFor } from "../lib/companies";
@@ -71,6 +71,7 @@ export function QuestionForm({
   compact = false,
   draft: outerDraft,
   onDraftChange,
+  guide,
 }: {
   busy: boolean;
   onSubmit: (question: string, mode: Mode) => void;
@@ -81,6 +82,8 @@ export function QuestionForm({
   /** Held by the caller so it outlives this form; without it the form keeps its own. */
   draft?: Draft;
   onDraftChange?: (draft: Draft) => void;
+  /** Shown between the title and the company board (the "Como usar" panel). */
+  guide?: ReactNode;
 }) {
   const [ownDraft, setOwnDraft] = useState<Draft>(EMPTY_DRAFT);
   const { question, mode, company } = outerDraft ?? ownDraft;
@@ -169,6 +172,55 @@ export function QuestionForm({
         </div>
       </div>
 
+      {guide}
+
+      {/* The board first: pick a company, then ask. */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="label">{compact ? "Empresas" : "Empresas cobertas · escolha uma para ver sugestões"}</span>
+        </div>
+        {compact ? (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
+            {COMPANIES.map((c) => {
+              const active = company?.ticker === c.ticker;
+              return (
+                <button
+                  key={c.ticker}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${c.name} ${c.ticker}`}
+                  onClick={() => toggle(c)}
+                  className={`flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                    active
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-panel text-muted hover:border-line-strong hover:text-ink"
+                  }`}
+                >
+                  <span className="num font-semibold">{c.ticker}</span>
+                  <span className="opacity-80">{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+            role="group"
+            aria-label="Sugestões por empresa"
+          >
+            {COMPANIES.map((c) => (
+              <CompanyTile
+                key={c.ticker}
+                company={c}
+                stats={statsFor(c)}
+                active={company?.ticker === c.ticker}
+                onToggle={() => toggle(c)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* The prompt: a terminal line with the cursor sign in front. */}
       <div className="card transition-colors duration-150 focus-within:border-accent">
         <div className="card-head">
@@ -217,51 +269,9 @@ export function QuestionForm({
         </div>
       </div>
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="label">{compact ? "Sugestões para" : "Empresas cobertas · escolha uma para sugestões"}</span>
-        </div>
-        {compact ? (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
-            {COMPANIES.map((c) => {
-              const active = company?.ticker === c.ticker;
-              return (
-                <button
-                  key={c.ticker}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={`${c.name} ${c.ticker}`}
-                  onClick={() => toggle(c)}
-                  className={`flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors duration-150 ${
-                    active
-                      ? "border-accent bg-accent-soft text-accent"
-                      : "border-line bg-panel text-muted hover:border-line-strong hover:text-ink"
-                  }`}
-                >
-                  <span className="num font-semibold">{c.ticker}</span>
-                  <span className="opacity-80">{c.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
-            role="group"
-            aria-label="Sugestões por empresa"
-          >
-            {COMPANIES.map((c) => (
-              <CompanyTile
-                key={c.ticker}
-                company={c}
-                stats={statsFor(c)}
-                active={company?.ticker === c.ticker}
-                onToggle={() => toggle(c)}
-              />
-            ))}
-          </div>
-        )}
-        <div className="flex flex-col items-start gap-0.5 pt-1">
+      <div className="space-y-1.5">
+        <span className="label block">{company ? `Sugestões · ${company.name}` : "Sugestões"} · clique para usar</span>
+        <div className="flex flex-col items-start gap-0.5">
           {examples.map((example) => (
             <button
               key={example}

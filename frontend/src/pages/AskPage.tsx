@@ -4,6 +4,7 @@ import { AgentRun } from "../components/AgentRun";
 import { AskAnswer } from "../components/AskAnswer";
 import { AnswerSkeleton } from "../components/Skeleton";
 import { ErrorMessage } from "../components/ErrorMessage";
+import { HowToPanel } from "../components/HowToPanel";
 import { QuestionForm } from "../components/QuestionForm";
 import { useAskSession } from "../lib/askSession";
 
@@ -21,6 +22,7 @@ export function AskPage() {
         compact={mode !== null}
         draft={draft}
         onDraftChange={setDraft}
+        guide={<HowToPanel />}
         onSubmit={submit}
       />
 

@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { AskSessionProvider } from "./components/AskSessionProvider";
 import "./index.css";
 import { AskPage } from "./pages/AskPage";
+import { HomePage } from "./pages/HomePage";
 import { OpsPage } from "./pages/OpsPage";
 
 // Answers cost LLM quota: never re-send a question on its own.
@@ -21,7 +22,8 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<AskPage />} />
+            <Route index element={<HomePage />} />
+            <Route path="perguntas" element={<AskPage />} />
             <Route path="operacao" element={<OpsPage />} />
           </Route>
         </Routes>
