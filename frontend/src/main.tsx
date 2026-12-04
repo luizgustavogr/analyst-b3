@@ -3,8 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
+import { AskSessionProvider } from "./components/AskSessionProvider";
 import "./index.css";
 import { AskPage } from "./pages/AskPage";
+import { HomePage } from "./pages/HomePage";
 import { OpsPage } from "./pages/OpsPage";
 
 // Answers cost LLM quota: never re-send a question on its own.
@@ -15,14 +17,18 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      {/* Above the routes: the question and its answer survive a visit to Operação. */}
+      <AskSessionProvider>
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<AskPage />} />
+            <Route index element={<HomePage />} />
+            <Route path="perguntas" element={<AskPage />} />
             <Route path="operacao" element={<OpsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
+      </AskSessionProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

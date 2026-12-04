@@ -1,6 +1,8 @@
 """The covered companies at a glance, for the home page: what can be asked about each.
 
 Read-only and cheap (two aggregates over our own tables): no LLM call, no quota.
+The latest period comes from the raw statements, not the company_metrics view:
+the view derives every metric (Q4 included) and took ~2 s just for a max date.
 """
 
 from datetime import date
@@ -34,8 +36,8 @@ def list_companies(db: DbSession) -> list[CompanyOut]:
             SELECT co.tickers, co.name,
                    count(s.id) AS documents,
                    max(s.reference_date) AS latest_filing,
-                   (SELECT max(cm.period_end) FROM company_metrics cm
-                     WHERE cm.ticker = co.tickers[1]) AS latest_period
+                   (SELECT max(fs.period_end) FROM financial_statements fs
+                     WHERE fs.company_id = co.id) AS latest_period
               FROM companies co
               LEFT JOIN searchable_documents s
                 ON s.company_id = co.id AND s.status = 'embedded'

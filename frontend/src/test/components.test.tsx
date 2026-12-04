@@ -9,6 +9,7 @@ import { PassageCard } from "../components/Citations";
 import { errorText } from "../lib/errors";
 import { cvmUrl } from "../lib/urls";
 import { AskPage } from "../pages/AskPage";
+import { AskSessionProvider } from "../components/AskSessionProvider";
 
 const askResult: AskResult = {
   question: "Lucro da Petrobras no 4T25?",
@@ -42,7 +43,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 function renderWithClient(ui: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <AskSessionProvider>{ui}</AskSessionProvider>
+    </QueryClientProvider>,
+  );
 }
 
 describe("errorText", () => {
@@ -344,5 +349,61 @@ describe("PassageCard", () => {
     expect(screen.queryByRole("link", { name: "Original na CVM" })).toBeNull();
     // The PDF we store is still one click away.
     expect(screen.getByRole("link", { name: /Abrir na p\./ })).toBeInTheDocument();
+  });
+});
+
+describe("leaving the Perguntas page", () => {
+  it("keeps the question, the mode and the company for the way back", async () => {
+    // /companies for the board; nothing else is called.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The router unmounts the page on navigation: here it is swapped for another one.
+    const app = (page: React.ReactNode) => (
+      <QueryClientProvider client={client}>
+        <AskSessionProvider>{page}</AskSessionProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(app(<AskPage />));
+    await userEvent.click(screen.getByRole("radio", { name: "Agente" }));
+    await userEvent.click(screen.getByRole("button", { name: "Itaú ITUB4" }));
+    await userEvent.type(screen.getByLabelText("Pergunta"), "Qual o P/L?");
+
+    rerender(app(<p>Operação</p>));
+    expect(screen.queryByLabelText("Pergunta")).toBeNull();
+    rerender(app(<AskPage />));
+
+    expect(screen.getByLabelText("Pergunta")).toHaveValue("Qual o P/L?");
+    expect(screen.getByRole("radio", { name: "Agente" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Itaú ITUB4" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("home and guide", () => {
+  it("the home page leads to the question page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    const { MemoryRouter } = await import("react-router");
+    const { HomePage } = await import("../pages/HomePage");
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /Começar a perguntar/ })).toHaveAttribute("href", "/perguntas");
+    expect(screen.getByRole("heading", { name: "Como funciona" })).toBeInTheDocument();
+  });
+
+  it("'Como usar' starts open, collapses, and remembers it", async () => {
+    const { HowToPanel } = await import("../components/HowToPanel");
+    localStorage.clear();
+    const { unmount } = render(<HowToPanel />);
+    const toggle = screen.getByRole("button", { name: /Como usar/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("heading", { name: "Confira a fonte" })).toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("heading", { name: "Confira a fonte" })).toBeNull();
+    unmount();
+    render(<HowToPanel />);
+    expect(screen.getByRole("button", { name: /Como usar/ })).toHaveAttribute("aria-expanded", "false");
   });
 });

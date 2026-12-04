@@ -5,7 +5,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.db.models import Company, Document, DocumentStatus
+from app.db.models import Company, Document, DocumentStatus, FinancialStatement
 from app.main import app
 
 client = TestClient(app)
@@ -37,6 +37,20 @@ def test_companies_count_only_searchable_documents(db: Session):
             doc("3", DocumentStatus.FAILED, "2026-09-30"),  # not searchable: not counted
         ]
     )
+    db.add(
+        FinancialStatement(
+            company_id=petro.id,
+            report_type="ITR",
+            statement="DRE",
+            consolidated=True,
+            reference_date=date(2026, 9, 30),
+            period_start=date(2026, 7, 1),
+            period_end=date(2026, 9, 30),
+            account_code="3.11",
+            account_name="Lucro",
+            value=1,
+        )
+    )
     db.commit()
 
     body = {c["name"]: c for c in client.get("/companies").json()}
@@ -46,3 +60,5 @@ def test_companies_count_only_searchable_documents(db: Session):
     assert body["PETROBRAS"]["latest_filing"] == str(date(2026, 6, 30))
     assert body["VALE"]["documents"] == 0
     assert body["VALE"]["latest_filing"] is None
+    assert body["PETROBRAS"]["latest_period"] == str(date(2026, 9, 30))
+    assert body["VALE"]["latest_period"] is None
