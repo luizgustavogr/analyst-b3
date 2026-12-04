@@ -36,7 +36,9 @@ Regras:
    fontes (ex.: "1665222000 / 10860809000 * 100"), nunca com valores arredondados. Se
    uma fonte já traz o número pedido (ex.: P/L, dividend yield), use-o sem recalcular.
 3. Quando tiver o necessário, chame `responder` SOZINHO, citando em `ids` os ids das
-   fontes usadas (P#, F#, M#, C#). Não escreva os ids no texto da resposta.
+   fontes usadas (P#, F#, M#, C#). No texto, escreva entre colchetes, logo depois de cada
+   número ou afirmação, o id da fonte que a sustenta (ex.: "P/L de 4,13 [M1]").
+   Use só ids que as ferramentas devolveram; entre colchetes vão apenas ids, nunca números.
 4. Se as ferramentas não trazem a resposta, responda com encontrou=false e diga o que
    faltou. Valores calculados pela CVM (12M - 9M) devem ser ditos como calculados.
 5. Dados de mercado são de fim de dia: informe a data. Não converta moedas.

@@ -16,6 +16,7 @@ from app.core.logging import get_logger
 from app.llm import quota
 from app.llm.provider import get_provider
 from app.rag.chain import NOT_FOUND, LlmAnswer, build_chain, format_inputs
+from app.rag.citations import inline_ids, reconcile
 from app.rag.facts import Fact, find_facts
 from app.rag.query import QuestionScope, interpret
 from app.rag.retriever import HybridRetriever
@@ -153,20 +154,22 @@ def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResu
     if parsed is None:
         raise LLMFailed(f"LLM answer didn't match the schema: {out.get('parsing_error')!r}")
 
-    # Only citations of ids that were really in the prompt survive.
+    # Only citations of ids that were really in the prompt survive, in the text and in
+    # the lists; a valid id cited only in the text joins the citations.
     fact_by_id = {f.id: f for f in facts}
-    cited_facts = [fact_by_id[i] for i in dict.fromkeys(parsed.fact_ids) if i in fact_by_id]
-    cited_passages = [i for i in dict.fromkeys(parsed.passage_ids) if i in passages]
-    invented = (set(parsed.fact_ids) - fact_by_id.keys()) | (
-        set(parsed.passage_ids) - passages.keys()
-    )
+    valid = fact_by_id.keys() | passages.keys()
+    listed = [*parsed.fact_ids, *parsed.passage_ids]
+    answer, cited = reconcile(parsed.answer, listed, valid)
+    cited_facts = [fact_by_id[i] for i in cited if i in fact_by_id]
+    cited_passages = [i for i in cited if i in passages]
+    invented = set(listed + inline_ids(parsed.answer)) - valid
     if invented:
         log.warning("llm_invented_citations", ids=sorted(invented), question=question)
 
     grounded = parsed.found and bool(cited_facts or cited_passages)
     return AskResult(
         question=question,
-        answer=parsed.answer,
+        answer=answer,
         found=parsed.found,
         grounded=grounded,
         facts=[_fact_citation(f) for f in cited_facts],
