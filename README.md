@@ -12,13 +12,15 @@ Architecture and system design decisions: [decision document](https://claude.ai/
 
 Python 3.12 · FastAPI · PostgreSQL + pgvector · RabbitMQ + Celery · LangChain ·
 Gemini (generation) · multilingual-e5-base (local embeddings) · Sentry · Docker
+React · TypeScript · Vite · Tailwind CSS · TanStack Query (web interface, served by nginx)
 
 ## Structure
 
 ```
 analista-b3/
-├── docker-compose.yml   # Postgres, RabbitMQ, SeaweedFS, migrations, API, workers, scheduler
+├── docker-compose.yml   # Postgres, RabbitMQ, SeaweedFS, migrations, API, workers, scheduler, web
 ├── .env.example         # copy to .env
+├── frontend/          # React interface (Vite): questions, agent steps, ops panel
 └── backend/
     ├── app/
     │   ├── api/         # FastAPI routes
@@ -44,6 +46,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
+- Web interface: http://localhost:8080 (questions, agent, operations panel)
 - API: http://localhost:8000/docs
 - Health: http://localhost:8000/health and http://localhost:8000/health/ready
 - RabbitMQ management UI: http://localhost:15672 (user/password from `.env`)
@@ -254,7 +257,25 @@ Tests come in two kinds:
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff and the whole
 suite on every pull request and on pushes to `main`, with Postgres (pgvector) and RabbitMQ as
 services. It needs no secrets: the LLM, CVM, S3 and dados-b3 are faked, so CI spends no Gemini
-quota. Dependencies come from `uv.lock`, and the e5 model (~1.1 GB) is cached between runs.
+quota. Dependencies come from `uv.lock`, and the e5 model (~1.1 GB) is cached between runs. A
+third job checks the frontend: oxlint, TypeScript, Vitest and the production build.
+
+### Frontend
+
+The interface lives in `frontend/` (React 19, TypeScript, Vite, Tailwind). In production nginx
+serves the build and forwards `/api/*` to FastAPI, so the browser talks to one origin (no CORS);
+the agent's steps arrive live through Server-Sent Events (`POST /agent/stream`).
+
+```bash
+docker compose --profile dev up web-dev    # hot reload at http://localhost:5173 (proxies /api too)
+docker run --rm -v "$PWD/frontend:/app" -w /app node:lts-alpine sh -c "npm ci && npm run lint && npm run typecheck && npm test && npm run build"
+```
+
+The **Operação** page shows documents per pipeline stage and the latest collections; starting a
+collection or reprocessing failures asks for `ADMIN_TOKEN` (kept only in the browser tab's
+session). Citations open our copy of the PDF at the cited page, plus the original on CVM.
+
+### Backend dependencies
 
 After changing dependencies in `pyproject.toml`, refresh the lockfile and rebuild:
 

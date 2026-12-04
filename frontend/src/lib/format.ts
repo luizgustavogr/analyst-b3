@@ -1,0 +1,47 @@
+// Labels and formatting in Portuguese, the language of the questions and documents.
+
+const TOOL_LABELS: Record<string, string> = {
+  buscar_documentos: "Buscando nos documentos",
+  metricas_cvm: "Consultando números da CVM",
+  dados_mercado: "Consultando dados de mercado",
+  calculadora: "Calculando",
+};
+
+export function toolLabel(tool: string): string {
+  return TOOL_LABELS[tool] ?? tool;
+}
+
+export function describeArgs(tool: string, args: Record<string, unknown>): string {
+  if (tool === "calculadora") return String(args.expressao ?? "");
+  if (tool === "dados_mercado") return `${args.empresa_ou_ticker} · ${args.tipo}`;
+  if (tool === "metricas_cvm") {
+    const metrics = Array.isArray(args.metricas) ? args.metricas.join(", ") : "";
+    return [args.empresa, metrics, args.periodo].filter(Boolean).join(" · ");
+  }
+  return [args.consulta, args.empresa, args.periodo].filter(Boolean).join(" · ");
+}
+
+export function formatDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${day}/${month}/${year}`;
+}
+
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+export function seconds(ms: number): string {
+  return `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`;
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  pending: "Na fila",
+  downloaded: "Baixado",
+  parsed: "Processado",
+  embedded: "Pesquisável",
+  failed: "Com falha",
+  duplicate: "Duplicado",
+  queued: "Na fila",
+  running: "Rodando",
+  succeeded: "Concluído",
+};

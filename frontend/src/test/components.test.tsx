@@ -1,0 +1,112 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/client";
+import type { AgentResult, AskResult } from "../api/types";
+import { AskAnswer } from "../components/AskAnswer";
+import { errorText } from "../lib/errors";
+import { AskPage } from "../pages/AskPage";
+
+const askResult: AskResult = {
+  question: "Lucro da Petrobras no 4T25?",
+  answer: "O lucro líquido foi de R$ 10 bilhões [F1], conforme o release [P1].",
+  found: true,
+  grounded: true,
+  facts: [
+    { id: "F1", metric: "Lucro líquido", value: "R$ 10,0 bi", period: "4T25", source: "DFP 2025", derived: true },
+  ],
+  passages: [
+    {
+      id: "P1",
+      document_id: 7,
+      source_id: "1234",
+      ticker: "PETR4",
+      doc_type: "fato_relevante",
+      title: "Resultado 4T25",
+      reference_date: "2026-02-20",
+      pages: "6-7",
+      source_url: "https://www.rad.cvm.gov.br/doc/1234",
+    },
+  ],
+  interpretation: { ticker: "PETR4", period: "4T25", metrics: ["net_income"], tickers: ["PETR4"] },
+  model: "gemini",
+  input_tokens: 1,
+  output_tokens: 1,
+  elapsed_ms: 900,
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+function renderWithClient(ui: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+describe("errorText", () => {
+  it("explains the free-tier limit with the wait time", () => {
+    expect(errorText(new ApiError(429, "x", 150))).toBe(
+      "Limite gratuito de chamadas ao Gemini atingido. Tente de novo em 3 min.",
+    );
+  });
+  it("falls back when the API is unreachable", () => {
+    expect(errorText(new TypeError("fetch failed"))).toBe("Não foi possível falar com a API.");
+  });
+});
+
+describe("AskAnswer", () => {
+  it("links each passage to our PDF at the cited page and to the CVM original", () => {
+    render(<AskAnswer result={askResult} />);
+    expect(screen.getByText(/R\$ 10 bilhões/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Abrir na p\. 6/ })).toHaveAttribute(
+      "href",
+      "/api/documents/7/pdf#page=6",
+    );
+    expect(screen.getByRole("link", { name: /Original na CVM/ })).toHaveAttribute(
+      "href",
+      "https://www.rad.cvm.gov.br/doc/1234",
+    );
+    expect(screen.getByText("calculado")).toBeInTheDocument();
+  });
+});
+
+describe("AskPage agent mode", () => {
+  it("shows the streamed steps and then the answer", async () => {
+    const result: AgentResult = {
+      question: "P/L da Petrobras?",
+      answer: "O P/L é 4,2 [M1].",
+      found: true,
+      grounded: true,
+      citations: [],
+      tool_calls: [],
+      llm_calls: 2,
+      llm_ms: [500, 400],
+      input_tokens: 1,
+      output_tokens: 1,
+      model: "gemini",
+      elapsed_ms: 1800,
+      disclaimers: ["Cotações com atraso."],
+    };
+    const sse =
+      'event: step\ndata: {"type":"step","tool":"dados_mercado","args":{"ticker":"PETR4"}}\n\n' +
+      'event: answering\ndata: {"type":"answering"}\n\n' +
+      `event: answer\ndata: ${JSON.stringify(result)}\n\n`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith("/agent/stream") ? new Response(sse) : Response.json({}, { status: 404 }),
+        ),
+      ),
+    );
+
+    renderWithClient(<AskPage />);
+    await userEvent.click(screen.getByRole("radio", { name: "Agente" }));
+    await userEvent.type(screen.getByLabelText("Pergunta"), "P/L da Petrobras?");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText(/O P\/L é 4,2/)).toBeInTheDocument();
+    expect(screen.getByText("Escrevendo a resposta")).toBeInTheDocument();
+    expect(screen.getByText("Cotações com atraso.")).toBeInTheDocument();
+  });
+});

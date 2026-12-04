@@ -1,0 +1,113 @@
+// Shapes returned by the FastAPI backend (see backend/app/api/*.py).
+
+export interface FactCitation {
+  id: string;
+  metric: string;
+  value: string;
+  period: string;
+  source: string;
+  derived: boolean;
+}
+
+export interface PassageCitation {
+  id: string;
+  document_id: number;
+  source_id: string;
+  ticker: string;
+  doc_type: string;
+  title: string | null;
+  reference_date: string;
+  pages: string; // "6" or "6-7"
+  source_url: string;
+}
+
+export interface AskResult {
+  question: string;
+  answer: string;
+  found: boolean;
+  grounded: boolean;
+  facts: FactCitation[];
+  passages: PassageCitation[];
+  interpretation: {
+    ticker: string | null;
+    period: string | null;
+    metrics: string[];
+    tickers: string[];
+  };
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  elapsed_ms: number;
+}
+
+export type CitationKind = "passage" | "fact" | "market" | "calculation";
+
+export interface AgentCitation {
+  id: string;
+  kind: CitationKind;
+  data: Record<string, unknown>;
+}
+
+export interface ToolCall {
+  tool: string;
+  args: Record<string, unknown>;
+  result: string;
+  ms: number;
+}
+
+export interface AgentResult {
+  question: string;
+  answer: string;
+  found: boolean;
+  grounded: boolean;
+  citations: AgentCitation[];
+  tool_calls: ToolCall[];
+  llm_calls: number;
+  llm_ms: number[];
+  input_tokens: number;
+  output_tokens: number;
+  model: string;
+  elapsed_ms: number;
+  disclaimers: string[];
+}
+
+export type AgentEvent =
+  | { type: "step"; tool: string; args: Record<string, unknown> }
+  | { type: "tool_result"; tool: string; summary: string }
+  | { type: "answering" }
+  | { type: "answer"; result: AgentResult }
+  | { type: "error"; status: number; detail: string; retry_after?: number };
+
+export interface Usage {
+  calls_today: number;
+  daily_limit: number;
+  calls_last_minute: number;
+  minute_limit: number;
+  resets_at: string;
+}
+
+export type DocumentStatus =
+  | "pending"
+  | "downloaded"
+  | "parsed"
+  | "embedded"
+  | "failed"
+  | "duplicate";
+
+export interface StatusCount {
+  doc_type: string;
+  status: DocumentStatus;
+  count: number;
+}
+
+export interface Job {
+  id: string;
+  job_type: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  payload: { years?: number[]; result?: Record<string, number> };
+  attempts: number;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
