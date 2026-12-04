@@ -407,3 +407,47 @@ describe("home and guide", () => {
     expect(screen.getByRole("button", { name: /Como usar/ })).toHaveAttribute("aria-expanded", "false");
   });
 });
+
+describe("slash commands", () => {
+  it("only a leading slash opens the menu: 'P/L' is a question", async () => {
+    const { commandQuery } = await import("../lib/commands");
+    expect(commandQuery("/lu")).toBe("lu");
+    expect(commandQuery("/")).toBe("");
+    expect(commandQuery("Qual o P/L da Vale?")).toBeNull();
+    expect(commandQuery("/lucro da Vale")).toBeNull(); // a space ends the command
+  });
+
+  it("typing filters, Enter fills the question for the picked company", async () => {
+    const { QuestionForm } = await import("../components/QuestionForm");
+    const onSubmit = vi.fn();
+    render(<QuestionForm busy={false} onSubmit={onSubmit} />);
+    await userEvent.click(screen.getByRole("button", { name: "Itaú ITUB4" }));
+    await userEvent.type(screen.getByLabelText("Pergunta"), "/luc");
+
+    expect(screen.getByRole("listbox", { name: "Comandos" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /\/lucro/ })).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByLabelText("Pergunta")).toHaveValue("Qual foi o lucro líquido do Itaú no 3T26?");
+    expect(onSubmit).not.toHaveBeenCalled(); // picking a command never sends
+  });
+
+  it("/agente switches the mode, arrows move, Esc closes", async () => {
+    const { QuestionForm } = await import("../components/QuestionForm");
+    render(<QuestionForm busy={false} onSubmit={() => {}} />);
+    const field = screen.getByLabelText("Pergunta");
+
+    await userEvent.type(field, "/ag{Enter}");
+    expect(screen.getByRole("radio", { name: "Agente" })).toBeChecked();
+    expect(field).toHaveValue("");
+
+    await userEvent.type(field, "/");
+    const first = screen.getAllByRole("option")[0];
+    await userEvent.keyboard("{ArrowDown}");
+    expect(first).toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field).toHaveValue("/");
+  });
+});

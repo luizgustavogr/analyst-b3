@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CompanySummary } from "../api/types";
+import { type Command, SLASH_MENU_ID, commandQuery, matchCommands, optionId } from "../lib/commands";
 import { type Draft, EMPTY_DRAFT } from "../lib/draft";
 import { COMPANIES, type Company, examplesFor } from "../lib/companies";
 import { formatDate, quarter } from "../lib/format";
+import { SlashMenu } from "./SlashMenu";
 
 export type Mode = "ask" | "agent";
 
@@ -103,6 +105,19 @@ export function QuestionForm({
   const examples = company ? examplesFor(mode, company) : EXAMPLES[mode];
   const statsFor = (c: Company) => companies?.find((s) => s.tickers.includes(c.ticker));
   const toggle = (c: Company) => setCompany(company?.ticker === c.ticker ? null : c);
+
+  // The "/" menu: open while the field holds "/word" (see commandQuery), until Esc.
+  const latest = companies?.map((s) => s.latest_period).filter((p): p is string => !!p).sort().at(-1);
+  const ctx = { draft: outerDraft ?? ownDraft, quarter: latest ? quarter(latest) : "3T26" };
+  const query = commandQuery(question);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const menuOpen = query !== null && !dismissed;
+  const matches = menuOpen ? matchCommands(query) : [];
+  const run = (command: Command) => {
+    update(command.apply(ctx));
+    field.current?.focus();
+  };
 
   // "/" anywhere on the page jumps to the question, unless the user is typing.
   useEffect(() => {
@@ -222,6 +237,7 @@ export function QuestionForm({
       </div>
 
       {/* The prompt: a terminal line with the cursor sign in front. */}
+      <div className="relative">
       <div className="card transition-colors duration-150 focus-within:border-accent">
         <div className="card-head">
           <span className="label">
@@ -230,7 +246,7 @@ export function QuestionForm({
             {MODES.find((m) => m.value === mode)?.hint}
           </span>
           <span className="label hidden sm:inline">
-            <kbd className="border border-line-strong px-1 text-muted">/</kbd> foca ·{" "}
+            <kbd className="border border-line-strong px-1 text-muted">/</kbd> foca e abre comandos ·{" "}
             <kbd className="border border-line-strong px-1 text-muted">↵</kbd> envia
           </span>
         </div>
@@ -247,14 +263,46 @@ export function QuestionForm({
             rows={2}
             maxLength={500}
             value={question}
-            onChange={(e) => setQuestion(e.target.value)}
+            onChange={(e) => {
+              setQuestion(e.target.value);
+              setActive(0);
+              setDismissed(false);
+            }}
+            onBlur={() => setDismissed(true)}
+            aria-autocomplete="list"
+            aria-controls={menuOpen && matches.length ? SLASH_MENU_ID : undefined}
+            aria-activedescendant={menuOpen && matches[active] ? optionId(matches[active].name) : undefined}
             onKeyDown={(e) => {
+              if (menuOpen) {
+                const n = matches.length;
+                if (e.key === "ArrowDown" && n) {
+                  e.preventDefault();
+                  setActive((active + 1) % n);
+                  return;
+                }
+                if (e.key === "ArrowUp" && n) {
+                  e.preventDefault();
+                  setActive((active - 1 + n) % n);
+                  return;
+                }
+                if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                  // A half-typed command is never sent as a question.
+                  if (n || e.key === "Enter") e.preventDefault();
+                  if (n) run(matches[active]);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setDismissed(true);
+                  return;
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 submit();
               }
             }}
-            placeholder="qual foi a receita da Ambev no 3T26?"
+            placeholder="qual foi a receita da Ambev no 3T26?  ( / para comandos )"
             className="block w-full resize-none bg-transparent font-mono text-[1rem] leading-relaxed text-ink caret-accent placeholder:text-faint focus:outline-none focus-visible:outline-none"
           />
         </div>
@@ -267,6 +315,10 @@ export function QuestionForm({
             </svg>
           </button>
         </div>
+      </div>
+      {menuOpen && (
+        <SlashMenu commands={matches} active={active} ctx={ctx} onPick={run} onHover={setActive} />
+      )}
       </div>
 
       <div className="space-y-1.5">
