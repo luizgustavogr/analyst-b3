@@ -130,6 +130,12 @@ After that, answers take ~1-1.5 s.
 A quota guard in Postgres refuses calls locally (HTTP 429 with `Retry-After`) before Google's
 limits are reached (`LLM_DAILY_LIMIT=450`, `LLM_MINUTE_LIMIT=14`).
 
+That quota is shared by every visitor, so each client also gets a share of it: nginx refuses
+bursts (5 questions a minute per IP), and the API caps each client per day
+(`CLIENT_DAILY_LIMIT=15` questions per IP, or per IPv6 /64). The API reads the client's IP from
+`X-Forwarded-For` only on requests from the `web` container (`FORWARDED_ALLOW_IPS`), so a forged
+header can't dodge the limit.
+
 ## Collecting data from CVM
 
 Routes that change state (collect, retry) require the `X-Admin-Token` header to match `ADMIN_TOKEN`

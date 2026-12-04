@@ -15,14 +15,18 @@ export class ApiError extends Error {
   }
 }
 
+/** The ApiError for a failed response: FastAPI's detail and Retry-After, when present
+ * (nginx's own 429 for bursts is an HTML page with neither). */
+export async function apiError(response: Response): Promise<ApiError> {
+  const body = await response.json().catch(() => ({}));
+  const detail = typeof body.detail === "string" ? body.detail : response.statusText;
+  const retryAfter = Number(response.headers.get("Retry-After")) || null;
+  return new ApiError(response.status, detail, retryAfter);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API}${path}`, init);
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    const detail = typeof body.detail === "string" ? body.detail : response.statusText;
-    const retryAfter = Number(response.headers.get("Retry-After")) || null;
-    throw new ApiError(response.status, detail, retryAfter);
-  }
+  if (!response.ok) throw await apiError(response);
   return response.json() as Promise<T>;
 }
 

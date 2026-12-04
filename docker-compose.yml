@@ -78,6 +78,10 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
       S3_ENDPOINT_URL: http://seaweedfs:8333
+      # Uvicorn takes the client IP from X-Forwarded-For only on requests from this
+      # address: our nginx (the "web" service). From anywhere else the header is
+      # ignored, so nobody can claim another IP to get around the per-client limit.
+      FORWARDED_ALLOW_IPS: 172.30.250.10
     ports:
       - "8000:8000"
     volumes:
@@ -204,6 +208,10 @@ services:
     build: ./frontend
     ports:
       - "8080:80"
+    networks:
+      default:
+        # Fixed, so the API can trust X-Forwarded-For from this address only.
+        ipv4_address: 172.30.250.10
     depends_on:
       - api
 
@@ -224,6 +232,14 @@ services:
       - /app/node_modules
     depends_on:
       - api
+
+# A fixed subnet, so "web" can have a fixed address (see FORWARDED_ALLOW_IPS).
+# If it clashes with a network on your machine, change both here and above.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
 
 volumes:
   postgres_data:

@@ -44,9 +44,19 @@ function renderWithClient(ui: React.ReactNode) {
 }
 
 describe("errorText", () => {
-  it("explains the free-tier limit with the wait time", () => {
+  it("explains a 429 with the wait time", () => {
     expect(errorText(new ApiError(429, "x", 150))).toBe(
-      "Limite gratuito de chamadas ao Gemini atingido. Tente de novo em 3 min.",
+      "Limite de perguntas atingido. Tente de novo em 3 min.",
+    );
+  });
+  it("gives long waits (the daily limits) in hours", () => {
+    expect(errorText(new ApiError(429, "x", 5 * 3600 + 10))).toBe(
+      "Limite de perguntas atingido. Tente de novo em 6 h.",
+    );
+  });
+  it("handles nginx's burst 429, which has no Retry-After", () => {
+    expect(errorText(new ApiError(429, "Too Many Requests"))).toBe(
+      "Limite de perguntas atingido. Tente de novo em instantes.",
     );
   });
   it("falls back when the API is unreachable", () => {

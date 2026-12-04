@@ -40,7 +40,9 @@ class Usage:
     resets_at: datetime  # next quota day, in UTC
 
 
-def _day_start(now: datetime, tz: str) -> datetime:
+def day_start(now: datetime, tz: str) -> datetime:
+    """Start of the quota day `now` falls in (Google resets at midnight Pacific time)."""
+    """Start of the quota day that `now` falls in (Google resets at midnight Pacific)."""
     local = now.astimezone(ZoneInfo(tz))
     return local.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -62,14 +64,14 @@ def usage(db: Session, now: datetime | None = None, model: str | None = None) ->
     s = get_settings()
     model = model or s.gemini_model
     now = now or datetime.now(UTC)
-    day_start = _day_start(now, s.llm_quota_timezone)
+    start = day_start(now, s.llm_quota_timezone)
     row = db.execute(
         text(
             "SELECT count(*) FILTER (WHERE created_at >= :day) AS today, "
             "       count(*) FILTER (WHERE created_at >  :minute) AS minute "
             "  FROM llm_calls WHERE model = :model AND created_at >= least(:day, :minute)"
         ),
-        {"day": day_start, "minute": now - timedelta(minutes=1), "model": model},
+        {"day": start, "minute": now - timedelta(minutes=1), "model": model},
     ).one()
     daily, minute = limits_for(model)
     return Usage(
@@ -77,7 +79,7 @@ def usage(db: Session, now: datetime | None = None, model: str | None = None) ->
         daily_limit=daily,
         calls_last_minute=row.minute,
         minute_limit=minute,
-        resets_at=(day_start + timedelta(days=1)).astimezone(UTC),
+        resets_at=(start + timedelta(days=1)).astimezone(UTC),
     )
 
 
