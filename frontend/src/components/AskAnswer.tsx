@@ -5,17 +5,47 @@ import { AnswerText } from "./AnswerText";
 import { FactCard, PassageCard } from "./Citations";
 
 export function Badges({ found, grounded }: { found: boolean; grounded: boolean }) {
-  const base = "rounded-sm px-2 py-0.5 text-xs font-medium";
-  if (!found) return <span className={`${base} bg-surface text-muted`}>não encontrado</span>;
+  const base = "label inline-flex items-center gap-1.5 border px-2 py-0.5";
+  if (!found) return <span className={`${base} border-line text-muted`}>não encontrado</span>;
   return grounded ? (
-    <span className={`${base} bg-accent-soft text-accent`}>com fontes</span>
+    <span className={`${base} border-pos/40 bg-pos-soft text-pos`}>
+      <span className="dot" aria-hidden />
+      com fontes
+    </span>
   ) : (
     <span
-      className={`${base} bg-warn-soft text-warn`}
+      className={`${base} border-warn/40 bg-warn-soft text-warn`}
       title="O modelo disse ter encontrado, mas nenhuma fonte citada era válida"
     >
       sem fonte válida
     </span>
+  );
+}
+
+/** The headline number of an answer, read out large: its first cited fact. */
+export interface Readout {
+  id?: string;
+  label: string;
+  value: string;
+  period: string;
+  derived?: boolean;
+}
+
+function HeroReadout({ r }: { r: Readout }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line pb-5">
+      <div className="min-w-0">
+        <div className="label">{r.label}</div>
+        <div className="num mt-1.5 text-[2.25rem] leading-none font-semibold tracking-tight text-accent sm:text-[2.75rem]">
+          {r.value}
+        </div>
+      </div>
+      <div className="label flex items-center gap-2">
+        <span className="border border-line-strong px-1.5 py-0.5 text-ink">{r.period}</span>
+        {r.derived && <span className="text-warn">calc.</span>}
+        {r.id && <span className="text-accent">[{r.id}]</span>}
+      </div>
+    </div>
   );
 }
 
@@ -26,6 +56,7 @@ export function AnswerCard({
   meta,
   answer,
   ids,
+  hero,
   children,
 }: {
   found: boolean;
@@ -33,16 +64,23 @@ export function AnswerCard({
   meta: string;
   answer: string;
   ids: Set<string>;
+  hero?: Readout | null;
   children?: ReactNode;
 }) {
   return (
-    <div className="card enter p-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <Badges found={found} grounded={grounded} />
+    <div className="card enter overflow-hidden border-t-2 border-t-accent">
+      <div className="card-head">
+        <span className="flex items-center gap-3">
+          <span className="label text-ink">Resposta</span>
+          <Badges found={found} grounded={grounded} />
+        </span>
         <span className="num text-xs text-faint">{meta}</span>
       </div>
-      <AnswerText text={answer} ids={ids} />
-      {children}
+      <div className="p-6">
+        {hero && <HeroReadout r={hero} />}
+        <AnswerText text={answer} ids={ids} />
+        {children}
+      </div>
     </div>
   );
 }
@@ -50,7 +88,7 @@ export function AnswerCard({
 export function SourceSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="enter">
-      <h3 className="mb-3 text-xs font-medium tracking-wider text-muted uppercase">{title}</h3>
+      <h3 className="label mb-3 flex items-center gap-3 after:h-px after:flex-1 after:bg-line">{title}</h3>
       <ul className="grid gap-3 sm:grid-cols-2">{children}</ul>
     </div>
   );
@@ -67,9 +105,10 @@ export function AskAnswer({ result }: { result: AskResult }) {
         meta={`${seconds(result.elapsed_ms)}${result.model ? ` · ${result.model}` : " · sem chamada ao LLM"}`}
         answer={result.answer}
         ids={ids}
+        hero={readout(result)}
       >
-        <p className="mt-4 border-t border-line pt-3 text-xs text-faint">
-          Entendi: {i.tickers.length ? i.tickers.join(" e ") : "qualquer empresa"} ·{" "}
+        <p className="num mt-5 border-t border-line pt-3 text-xs text-faint">
+          <span className="text-accent">&gt;</span> entendi: {i.tickers.length ? i.tickers.join(" e ") : "qualquer empresa"} ·{" "}
           {i.period ?? "qualquer período"}
           {i.metrics.length ? ` · ${i.metrics.map((m) => m.replaceAll("_", " ")).join(", ")}` : ""}
         </p>
@@ -91,4 +130,12 @@ export function AskAnswer({ result }: { result: AskResult }) {
       )}
     </section>
   );
+}
+
+function readout(result: AskResult): Readout | null {
+  const f = result.found ? result.facts[0] : undefined;
+  if (!f) return null;
+  const who = result.interpretation.tickers.join(" · ");
+  const what = f.metric.replaceAll("_", " ");
+  return { id: f.id, label: who ? `${who} · ${what}` : what, value: f.value, period: f.period, derived: f.derived };
 }

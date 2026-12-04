@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import ask, documents, health, ingest
+from app.api import ask, companies, documents, health, ingest
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.sentry import init_sentry
@@ -32,3 +32,4 @@ app.include_router(health.router)
 app.include_router(ingest.router)
 app.include_router(documents.router)
 app.include_router(ask.router)
+app.include_router(companies.router)

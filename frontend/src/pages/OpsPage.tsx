@@ -48,7 +48,7 @@ function useAdminToken() {
 const JOB_BADGE: Record<Job["status"], string> = {
   queued: "bg-surface text-muted",
   running: "bg-accent-soft text-accent",
-  succeeded: "bg-accent-soft text-accent",
+  succeeded: "bg-pos-soft text-pos",
   failed: "bg-danger-soft text-danger",
 };
 
@@ -59,7 +59,7 @@ function JobItem({ job }: { job: Job }) {
       <div className="flex shrink-0 items-center gap-3 whitespace-nowrap sm:w-80">
         <span className="num text-sm text-ink">{formatDateTime(job.created_at)}</span>
         <span className="text-xs text-muted">{job.payload.years?.join(", ")}</span>
-        <span className={`ml-auto inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium sm:ml-0 ${JOB_BADGE[job.status]}`}>
+        <span className={`ml-auto label inline-flex items-center gap-1.5 px-2 py-0.5 sm:ml-0 ${JOB_BADGE[job.status]}`}>
           {job.status === "running" && <span className="spinner !size-2.5" aria-hidden />}
           {STATUS_LABELS[job.status] ?? job.status}
         </span>
@@ -121,7 +121,10 @@ export function OpsPage() {
   return (
     <div className="space-y-12">
       <section>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">Operação</h1>
+        <p className="label flex items-center gap-2">
+          <span className="text-pos">●</span> Pipeline de ingestão · CVM
+        </p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">Operação</h1>
         <p className="mt-1 text-sm text-muted">
           Onde cada documento da CVM está no caminho até entrar nas buscas.
         </p>
@@ -157,7 +160,7 @@ export function OpsPage() {
 
         <div className="card mt-3 p-5">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="text-sm font-medium text-ink">Etapas por tipo de documento</h2>
+            <h2 className="label text-ink">Etapas por tipo de documento</h2>
             <Legend />
           </div>
           {summary.isPending ? (
@@ -174,7 +177,7 @@ export function OpsPage() {
           )}
         </div>
 
-        <h2 className="mt-8 mb-3 text-sm font-medium text-ink">Por etapa</h2>
+        <h2 className="label mt-8 mb-3 text-ink">Por etapa</h2>
 
         {/* Wide screens: one table, a column per stage. */}
         <div className="card hidden overflow-x-auto sm:block">
@@ -234,7 +237,7 @@ export function OpsPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold tracking-tight text-ink">Ações</h2>
+        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">Ações</h2>
         <p className="mt-1 text-sm text-muted">Pedem o ADMIN_TOKEN do .env, guardado só nesta aba.</p>
         <div className="card mt-4 space-y-4 p-5">
           <label className="block max-w-md text-sm text-muted">
@@ -283,7 +286,7 @@ export function OpsPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold tracking-tight text-ink">Últimas coletas</h2>
+        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">Últimas coletas</h2>
         <ul className="card mt-4 divide-y divide-line">
           {jobs.isPending &&
             Array.from({ length: 3 }, (_, i) => (
