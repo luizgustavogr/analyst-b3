@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { CompanySummary } from "../api/types";
 import { COMPANIES, type Company, examplesFor } from "../lib/companies";
+import { formatDate, quarter } from "../lib/format";
 
 export type Mode = "ask" | "agent";
 
@@ -21,12 +23,58 @@ const EXAMPLES: Record<Mode, string[]> = {
   ],
 };
 
+/** One tile of the home board: ticker, name and what there is to ask about. */
+function CompanyTile({
+  company,
+  stats,
+  active,
+  onToggle,
+}: {
+  company: Company;
+  stats: CompanySummary | undefined;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={`${company.name} ${company.ticker}`}
+      onClick={onToggle}
+      className="tile flex flex-col gap-3 px-4 pt-3 pb-3.5"
+    >
+      <span className="flex items-baseline justify-between gap-2">
+        <span className={`num text-lg font-semibold ${active ? "text-accent" : "text-ink"}`}>
+          {company.ticker}
+        </span>
+        <span className="truncate text-sm text-muted">{company.name}</span>
+      </span>
+      <span className="grid grid-cols-2 gap-2 border-t border-line pt-2.5">
+        <span>
+          <span className="label block">Docs</span>
+          <span className="num text-sm text-ink">{stats ? stats.documents.toLocaleString("pt-BR") : "–"}</span>
+        </span>
+        <span title={stats?.latest_filing ? `Último documento: ${formatDate(stats.latest_filing)}` : undefined}>
+          <span className="label block">Balanço</span>
+          <span className="num text-sm text-ink">{stats?.latest_period ? quarter(stats.latest_period) : "–"}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function QuestionForm({
   busy,
   onSubmit,
+  companies,
+  compact = false,
 }: {
   busy: boolean;
   onSubmit: (question: string, mode: Mode) => void;
+  /** Numbers for the company board (GET /companies); tiles show "–" until they arrive. */
+  companies?: CompanySummary[];
+  /** Once an answer is on screen, the board shrinks to a row of chips. */
+  compact?: boolean;
 }) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<Mode>("ask");
@@ -37,6 +85,8 @@ export function QuestionForm({
     if (valid && !busy) onSubmit(question.trim(), mode);
   };
   const examples = company ? examplesFor(mode, company) : EXAMPLES[mode];
+  const statsFor = (c: Company) => companies?.find((s) => s.tickers.includes(c.ticker));
+  const toggle = (c: Company) => setCompany(company?.ticker === c.ticker ? null : c);
 
   // "/" anywhere on the page jumps to the question, unless the user is typing.
   useEffect(() => {
@@ -58,7 +108,7 @@ export function QuestionForm({
 
   return (
     <form
-      className="space-y-5"
+      className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -66,19 +116,26 @@ export function QuestionForm({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">
+          <p className="label flex items-center gap-2">
+            <span className="text-accent">●</span> Terminal de perguntas · B3
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">
             Pergunte sobre Petrobras, Vale, Itaú, WEG e Ambev
           </h1>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1.5 text-sm text-muted">
             Respostas com a fonte de cada número: documentos e demonstrações enviados à CVM.
           </p>
         </div>
 
         {/* Segmented control: one indicator slides to the chosen mode. */}
-        <div role="radiogroup" aria-label="Modo" className="relative grid grid-cols-2 rounded-md bg-surface p-1 text-sm">
+        <div
+          role="radiogroup"
+          aria-label="Modo"
+          className="relative grid grid-cols-2 border border-line bg-panel p-0.5 font-mono text-xs tracking-[0.06em] uppercase"
+        >
           <span
             aria-hidden
-            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-sm bg-panel shadow-[0_1px_2px_var(--shadow)] transition-transform duration-[240ms] ease-[var(--ease-ui)]"
+            className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] bg-accent-soft shadow-[inset_0_-2px_0_var(--color-accent)] transition-transform duration-[240ms] ease-[var(--ease-ui)]"
             style={{ transform: mode === "agent" ? "translateX(100%)" : "none" }}
           />
           {MODES.map((m) => (
@@ -89,8 +146,8 @@ export function QuestionForm({
               aria-checked={mode === m.value}
               title={m.hint}
               onClick={() => setMode(m.value)}
-              className={`relative z-10 px-4 py-1.5 transition-colors duration-150 ${
-                mode === m.value ? "font-medium text-ink" : "text-muted hover:text-ink"
+              className={`relative z-10 px-4 py-2 transition-colors duration-150 ${
+                mode === m.value ? "font-semibold text-accent" : "text-muted hover:text-ink"
               }`}
             >
               {m.label}
@@ -99,74 +156,109 @@ export function QuestionForm({
         </div>
       </div>
 
-      <div className="card focus-within:border-accent transition-colors duration-150">
-        <label className="sr-only" htmlFor="question">
-          Pergunta
-        </label>
-        <textarea
-          id="question"
-          ref={field}
-          rows={3}
-          maxLength={500}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder="Ex.: qual foi a receita da Ambev no 3T26?"
-          className="block w-full resize-none bg-transparent px-4 pt-4 text-[1.0625rem] text-ink placeholder:text-faint focus:outline-none focus-visible:outline-none"
-        />
-        <div className="flex items-center justify-between gap-3 px-4 pt-1 pb-3">
-          <span className="text-xs text-faint">
+      {/* The prompt: a terminal line with the cursor sign in front. */}
+      <div className="card transition-colors duration-150 focus-within:border-accent">
+        <div className="card-head">
+          <span className="label">
+            {mode === "ask" ? "Consulta" : "Agente"}
+            <span className="text-line-strong"> // </span>
             {MODES.find((m) => m.value === mode)?.hint}
-            <span className="hidden sm:inline">
-              {" "}· <kbd className="num rounded-sm border border-line px-1">/</kbd> para perguntar
-            </span>
           </span>
+          <span className="label hidden sm:inline">
+            <kbd className="border border-line-strong px-1 text-muted">/</kbd> foca ·{" "}
+            <kbd className="border border-line-strong px-1 text-muted">↵</kbd> envia
+          </span>
+        </div>
+        <div className="flex gap-3 px-4 pt-3.5">
+          <span aria-hidden className="num pt-[0.2rem] text-lg leading-snug font-semibold text-accent select-none">
+            &gt;
+          </span>
+          <label className="sr-only" htmlFor="question">
+            Pergunta
+          </label>
+          <textarea
+            id="question"
+            ref={field}
+            rows={2}
+            maxLength={500}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder="qual foi a receita da Ambev no 3T26?"
+            className="block w-full resize-none bg-transparent font-mono text-[1rem] leading-relaxed text-ink caret-accent placeholder:text-faint focus:outline-none focus-visible:outline-none"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3 px-4 pt-1 pb-3">
+          <span className="num text-xs text-faint">{question.length}/500</span>
           <button type="submit" disabled={!valid || busy} className="btn btn-primary">
             {busy ? "Pensando…" : "Enviar"}
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-              <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+              <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="square" />
             </svg>
           </button>
         </div>
       </div>
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
-          <span className="mr-1 text-xs text-faint">Sugestões para</span>
-          {COMPANIES.map((c) => {
-            const active = company?.ticker === c.ticker;
-            return (
-              <button
-                key={c.ticker}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCompany(active ? null : c)}
-                className={`flex items-center gap-1.5 rounded-sm border px-2.5 py-1 text-xs transition-colors duration-150 ${
-                  active
-                    ? "border-accent bg-accent-soft text-accent"
-                    : "border-line bg-panel text-muted hover:border-line-strong hover:text-ink"
-                }`}
-              >
-                <span className="font-medium">{c.name}</span>{" "}
-                <span className="num text-[0.68rem] opacity-70">{c.ticker}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center justify-between gap-3">
+          <span className="label">{compact ? "Sugestões para" : "Empresas cobertas · escolha uma para sugestões"}</span>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {compact ? (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
+            {COMPANIES.map((c) => {
+              const active = company?.ticker === c.ticker;
+              return (
+                <button
+                  key={c.ticker}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${c.name} ${c.ticker}`}
+                  onClick={() => toggle(c)}
+                  className={`flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                    active
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-panel text-muted hover:border-line-strong hover:text-ink"
+                  }`}
+                >
+                  <span className="num font-semibold">{c.ticker}</span>
+                  <span className="opacity-80">{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+            role="group"
+            aria-label="Sugestões por empresa"
+          >
+            {COMPANIES.map((c) => (
+              <CompanyTile
+                key={c.ticker}
+                company={c}
+                stats={statsFor(c)}
+                active={company?.ticker === c.ticker}
+                onToggle={() => toggle(c)}
+              />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-col items-start gap-0.5 pt-1">
           {examples.map((example) => (
             <button
               key={example}
               type="button"
               onClick={() => pick(example)}
-              className="rounded-sm px-2 py-1 text-left text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
+              className="group flex items-baseline gap-2 px-1 py-1 text-left text-sm text-muted transition-colors duration-150 hover:text-ink"
             >
-              <span aria-hidden className="mr-1.5 text-faint">↳</span>
+              <span aria-hidden className="num text-faint transition-colors duration-150 group-hover:text-accent">
+                ↳
+              </span>
               {example}
             </button>
           ))}

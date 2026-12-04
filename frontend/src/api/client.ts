@@ -1,4 +1,4 @@
-import type { AskResult, Job, StatusCount, Usage } from "./types";
+import type { AskResult, CompanySummary, Job, StatusCount, Usage } from "./types";
 
 // Same origin: nginx (production) or the Vite dev server forward /api to FastAPI,
 // so the API needs no CORS.
@@ -45,6 +45,7 @@ export const api = {
   ask: (question: string) => post<AskResult>("/ask", { question }),
   usage: () => request<Usage>("/usage"),
   summary: () => request<StatusCount[]>("/documents/summary"),
+  companies: () => request<CompanySummary[]>("/companies"),
   /** With the admin token, failed jobs also carry their error detail. */
   jobs: (token?: string) =>
     request<Job[]>("/jobs?limit=10", token ? { headers: { "X-Admin-Token": token } } : undefined),

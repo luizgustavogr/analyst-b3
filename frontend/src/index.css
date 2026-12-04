@@ -3,86 +3,100 @@
 @import "@fontsource-variable/geist-mono";
 
 /*
- * One system for the whole interface (principles from the taste-skill, adapted to a tool):
- * the "Frost and slate" palette, where teal marks only the main action and citations;
- * Geist for text and Geist Mono for numbers; sharp corners, as fits finance.
+ * "Terminal financeiro": one system for the whole interface.
  *
- * Colors are variables so the dark theme is its own set of steps from the same hues,
- * not an automatic inversion. It follows the system unless the user picked a theme
- * (data-theme on <html>, which wins both ways).
+ * - Amber is the one accent: the main action, the headline number, citations.
+ *   Green means "ready / up", orange "derived / needs a look", red "failed".
+ * - Geist Mono carries the chrome (labels, numbers, navigation, the prompt);
+ *   Geist carries long text (answers, passages), where a monospace tires the eye.
+ * - Square corners and hairlines, like a terminal; depth comes from steps of the
+ *   same dark, not from shadows.
+ *
+ * Dark is the native theme; light is the same terminal printed on paper. Each is its
+ * own set of steps from the same hues, not an automatic inversion. It follows the
+ * system unless the user picked a theme (data-theme on <html>, which wins both ways).
  */
 :root {
   color-scheme: light;
-  --bg: #f7f9fa;
-  --surface: #ecf0f2;
-  --panel: #ffffff;
-  --line: #d9e0e3;
-  --line-strong: #b9c4c9;
-  --ink: #1f3038;
-  --muted: #5d6b72;
-  --faint: #7d8a91;
-  --accent: #0d7480;
-  --accent-ink: #ffffff;
-  --accent-soft: #e2f0f1;
-  --warn: #7a5200;
-  --warn-soft: #f8efd9;
-  --danger: #a12a1f;
-  --danger-soft: #fbeae7;
-  --shadow: rgb(31 48 56 / 0.12);
+  --bg: #f3f0e8;
+  --surface: #e9e4d8;
+  --panel: #fbf9f4;
+  --line: #d9d2c3;
+  --line-strong: #b9b09d;
+  --ink: #1b1a17;
+  --muted: #5c574d;
+  --faint: #7d776a;
+  --accent: #9a5800;
+  --accent-ink: #fffaf0;
+  --accent-soft: #f4e3c3;
+  --pos: #1d7a4c;
+  --pos-soft: #dcefe3;
+  --warn: #b0461a;
+  --warn-soft: #f7e0d3;
+  --danger: #b3261e;
+  --danger-soft: #f8dedb;
+  --grid: rgb(27 26 23 / 0.045);
+  --shadow: rgb(27 26 23 / 0.1);
   /* Chart series, validated with the dataviz checker (light surface). */
   --viz-searchable: #008f95;
   --viz-progress: #f2a600;
   --viz-failed: #c4342b;
-  --skeleton: #e3e9ec;
+  --skeleton: #e4ded1;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
-    --bg: #0e1619;
-    --surface: #18242a;
-    --panel: #131d21;
-    --line: #223238;
-    --line-strong: #3a4c54;
-    --ink: #e4ecef;
-    --muted: #a3b4ba;
-    --faint: #7b8e95;
-    --accent: #2fa8b3;
-    --accent-ink: #04262a;
-    --accent-soft: #10343a;
-    --warn: #e5b866;
-    --warn-soft: #33280f;
-    --danger: #f2928a;
-    --danger-soft: #3a1d1a;
-    --shadow: rgb(0 0 0 / 0.4);
+    --bg: #07090a;
+    --surface: #10161a;
+    --panel: #0b1013;
+    --line: #1b2428;
+    --line-strong: #2e3b41;
+    --ink: #e4ebed;
+    --muted: #93a3a9;
+    --faint: #64767c;
+    --accent: #ffb020;
+    --accent-ink: #1a1100;
+    --accent-soft: #2b2008;
+    --pos: #3ccf91;
+    --pos-soft: #0e2a1f;
+    --warn: #ff8a4c;
+    --warn-soft: #33190c;
+    --danger: #ff6b6b;
+    --danger-soft: #3a1416;
+    --grid: rgb(228 235 237 / 0.035);
+    --shadow: rgb(0 0 0 / 0.5);
     --viz-searchable: #1a9ea6;
     --viz-progress: #d28e05;
     --viz-failed: #ef5a6f;
-    --skeleton: #1e2c32;
+    --skeleton: #141c20;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1619;
-  --surface: #18242a;
-  --panel: #131d21;
-  --line: #223238;
-  --line-strong: #3a4c54;
-  --ink: #e4ecef;
-  --muted: #a3b4ba;
-  --faint: #7b8e95;
-  --accent: #2fa8b3;
-  --accent-ink: #04262a;
-  --accent-soft: #10343a;
-  --warn: #e5b866;
-  --warn-soft: #33280f;
-  --danger: #f2928a;
-  --danger-soft: #3a1d1a;
-  --shadow: rgb(0 0 0 / 0.4);
+  --bg: #07090a;
+  --surface: #10161a;
+  --panel: #0b1013;
+  --line: #1b2428;
+  --line-strong: #2e3b41;
+  --ink: #e4ebed;
+  --muted: #93a3a9;
+  --faint: #64767c;
+  --accent: #ffb020;
+  --accent-ink: #1a1100;
+  --accent-soft: #2b2008;
+  --pos: #3ccf91;
+  --pos-soft: #0e2a1f;
+  --warn: #ff8a4c;
+  --warn-soft: #33190c;
+  --danger: #ff6b6b;
+  --danger-soft: #3a1416;
+  --grid: rgb(228 235 237 / 0.035);
+  --shadow: rgb(0 0 0 / 0.5);
   --viz-searchable: #1a9ea6;
   --viz-progress: #d28e05;
   --viz-failed: #ef5a6f;
-  --skeleton: #1e2c32;
+  --skeleton: #141c20;
 }
 
 @theme inline {
@@ -97,6 +111,8 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-pos: var(--pos);
+  --color-pos-soft: var(--pos-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
@@ -107,10 +123,12 @@
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
-  --radius-xl: 6px;
+  /* Terminal corners: square, with a hair of rounding so edges don't look jagged. */
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-full: 9999px;
 
   /* Motion tokens: hover in/out, press, and one ease-out with no overshoot. */
   --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -125,14 +143,20 @@
 
 @layer base {
   html {
-    background: var(--color-bg);
+    background-color: var(--color-bg);
+    /* A faint 32px grid, the terminal's graph paper. */
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: var(--color-accent-soft);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
   }
   /* Keyboard focus is always visible; the mouse doesn't draw it. */
   :focus-visible {
@@ -149,14 +173,39 @@
     letter-spacing: -0.01em;
   }
 
+  /* Terminal chrome: small mono capitals with a little air between letters. */
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-faint);
+  }
+
+  /* A live dot: green when up, pulses slowly. */
+  .dot {
+    display: inline-block;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 9999px;
+    background: currentColor;
+  }
+  .dot-live {
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
     border-radius: var(--radius-md);
     padding: 0.55rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     transition:
       transform var(--m-out) var(--ease-ui),
       background-color var(--m-out) var(--ease-ui),
@@ -181,11 +230,46 @@
     color: var(--color-bg);
   }
 
-  /* A card that leads somewhere lifts 2px; a plain card stays still. */
+  /* A panel of the terminal: hairline frame, flat. */
   .card {
     border: 1px solid var(--color-line);
     border-radius: var(--radius-lg);
     background: var(--color-panel);
+  }
+  /* The panel's title bar: a mono label over a hairline. */
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 0.45rem 0.875rem;
+  }
+  /* Company tile on the home board: the left rule lights up on hover. */
+  .tile {
+    position: relative;
+    border: 1px solid var(--color-line);
+    background: var(--color-panel);
+    text-align: left;
+    transition:
+      border-color var(--m-out) var(--ease-ui),
+      background-color var(--m-out) var(--ease-ui);
+  }
+  .tile::before {
+    content: "";
+    position: absolute;
+    inset: -1px auto -1px -1px;
+    width: 2px;
+    background: var(--color-line-strong);
+    transition: background-color var(--m-out) var(--ease-ui);
+  }
+  .tile[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+  .tile[aria-pressed="true"]::before {
+    background: var(--color-accent);
   }
 
   /* Underline drawn left to right on hover. */
@@ -211,6 +295,15 @@
     }
     .link:hover {
       background-size: 100% 1px;
+      transition-duration: var(--m-in);
+    }
+    .tile:hover {
+      border-color: var(--color-line-strong);
+      background: var(--color-surface);
+      transition-duration: var(--m-in);
+    }
+    .tile:hover::before {
+      background: var(--color-accent);
       transition-duration: var(--m-in);
     }
   }
@@ -251,6 +344,21 @@
   @keyframes pulse {
     50% {
       opacity: 0.55;
+    }
+  }
+
+  /* The terminal's block cursor, blinking while the agent works. */
+  .caret {
+    display: inline-block;
+    width: 0.55em;
+    height: 1em;
+    vertical-align: -0.12em;
+    background: var(--color-accent);
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
     }
   }
 

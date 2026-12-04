@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AgentResult } from "../api/types";
 import { seconds } from "../lib/format";
 import { type TimedStep, buildTimeline } from "../lib/timeline";
-import { AnswerCard, SourceSection } from "./AskAnswer";
+import { AnswerCard, type Readout, SourceSection } from "./AskAnswer";
 import { AgentCitations } from "./Citations";
 import { AnswerSkeleton } from "./Skeleton";
 
@@ -33,7 +33,21 @@ export function AgentRun({
 
   return (
     <section className="space-y-6">
-      <ol aria-label="Passos do agente" className="card px-5 py-4">
+      <div className="card">
+      <div className="card-head">
+        <span className="label text-ink">Execução do agente</span>
+        <span className="label flex items-center gap-2">
+          {running ? (
+            <>
+              <span className="text-accent">rodando</span>
+              <span className="caret" aria-hidden />
+            </>
+          ) : (
+            <span className="text-pos">concluído · {seconds((finishedAt ?? now) - startedAt)}</span>
+          )}
+        </span>
+      </div>
+      <ol aria-label="Passos do agente" className="px-5 py-4">
         {items.map((it, i) => {
           const done = it.end !== undefined;
           const last = i === items.length - 1;
@@ -41,8 +55,8 @@ export function AgentRun({
             <li key={it.key} className="relative flex gap-3 pb-4 last:pb-0">
               {!last && <span aria-hidden className="absolute top-7 bottom-1 left-[13px] w-px bg-line" />}
               <span
-                className={`relative z-10 grid size-7 shrink-0 place-items-center rounded-full ${
-                  done ? "bg-accent-soft text-accent" : "bg-surface"
+                className={`relative z-10 grid size-7 shrink-0 place-items-center border ${
+                  done ? "border-accent/40 bg-accent-soft text-accent" : "border-line bg-surface"
                 }`}
               >
                 {done ? <Icon name={(it.icon in ICONS ? it.icon : "read") as IconName} /> : <span className="spinner" aria-label="em andamento" />}
@@ -61,6 +75,7 @@ export function AgentRun({
           );
         })}
       </ol>
+      </div>
 
       {running && !result && (
         <AnswerSkeleton label={steps.some((s) => s.type === "answering") ? "Escrevendo a resposta…" : "O agente está trabalhando…"} sources={1} />
@@ -73,6 +88,7 @@ export function AgentRun({
             meta={`${seconds(result.elapsed_ms)} · ${result.llm_calls} chamadas ao LLM`}
             answer={result.answer}
             ids={new Set(result.citations.map((c) => c.id))}
+            hero={agentReadout(result)}
           >
             {result.disclaimers.map((d) => (
               <p key={d} className="mt-4 border-t border-line pt-3 text-xs text-faint">
@@ -89,6 +105,22 @@ export function AgentRun({
       )}
     </section>
   );
+}
+
+/** The agent's headline number: its first cited fact, if it cited one. */
+function agentReadout(result: AgentResult): Readout | null {
+  const c = result.found ? result.citations.find((x) => x.kind === "fact") : undefined;
+  if (!c) return null;
+  const d = c.data as { metric?: string; value?: string; period?: string; derived?: boolean; ticker?: string };
+  if (!d.value) return null;
+  const what = String(d.metric ?? "").replaceAll("_", " ");
+  return {
+    id: c.id,
+    label: d.ticker ? `${d.ticker} · ${what}` : what,
+    value: String(d.value),
+    period: String(d.period ?? ""),
+    derived: Boolean(d.derived),
+  };
 }
 
 // Small stroke icons, one per tool (24px grid, drawn at 14px).

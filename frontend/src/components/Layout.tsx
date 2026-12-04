@@ -2,10 +2,13 @@ import { NavLink, Outlet } from "react-router";
 import { ThemeToggle } from "./ThemeToggle";
 import { UsageBadge } from "./UsageBadge";
 
-// The current page carries a 2px bar under its word; the others draw it on hover.
-const link = ({ isActive }: { isActive: boolean }) =>
-  `relative py-4 text-sm transition-colors duration-150 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-left after:bg-ink after:transition-transform after:duration-150 ${
-    isActive ? "text-ink after:scale-x-100" : "text-muted hover:text-ink after:scale-x-0 hover:after:scale-x-100"
+// Terminal tabs: the current page is lit in amber with a bar on top; the others
+// light up on hover. The key hint (F1, F2) is decoration, hidden from readers.
+const tab = ({ isActive }: { isActive: boolean }) =>
+  `relative flex items-center gap-2 px-2 py-3 font-mono text-[0.6875rem] tracking-[0.04em] sm:px-3 sm:text-xs sm:tracking-[0.08em] uppercase transition-colors duration-150 before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:transition-colors before:duration-150 ${
+    isActive
+      ? "bg-panel text-accent before:bg-accent"
+      : "text-muted hover:text-ink before:bg-transparent hover:before:bg-line-strong"
   }`;
 
 export function Layout() {
@@ -17,37 +20,53 @@ export function Layout() {
       >
         Pular para o conteúdo
       </a>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-5">
-          <div className="flex min-w-0 items-center gap-5 sm:gap-8">
-            <span className="flex shrink-0 items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-ink">
-              <svg viewBox="0 0 20 20" className="size-5 text-accent" aria-hidden>
-                <path d="M2 16 7.5 9.5l3.5 3.5L18 4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="hidden sm:inline">Analista B3</span>
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-stretch justify-between gap-2 px-4 sm:gap-3 sm:px-5">
+          <div className="flex min-w-0 items-stretch gap-2.5 sm:gap-6">
+            <span className="flex shrink-0 items-center gap-2.5 font-mono text-sm font-semibold tracking-[0.04em] whitespace-nowrap text-ink">
+              <span className="grid size-6 place-items-center bg-accent text-accent-ink" aria-hidden>
+                <svg viewBox="0 0 20 20" className="size-4">
+                  <path d="M2 15 7.5 9l3.5 3.5L18 5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="square" />
+                </svg>
+              </span>
+              <span className="hidden sm:inline">
+                ANALISTA<span className="text-accent">_</span>B3
+              </span>
               <span className="sm:hidden">B3</span>
             </span>
-            <nav className="flex gap-4 sm:gap-6">
-              <NavLink to="/" end className={link}>
+            <nav className="flex items-stretch border-x border-line">
+              <NavLink to="/" end className={tab}>
+                <span className="hidden text-faint md:inline" aria-hidden>
+                  F1
+                </span>
                 Perguntas
               </NavLink>
-              <NavLink to="/operacao" className={link}>
+              <NavLink to="/operacao" className={tab}>
+                <span className="hidden text-faint md:inline" aria-hidden>
+                  F2
+                </span>
                 Operação
               </NavLink>
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <UsageBadge />
             <ThemeToggle />
           </div>
         </div>
       </header>
-      <main id="conteudo" className="mx-auto w-full max-w-5xl flex-1 px-5 py-10">
+      <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-5 py-10">
         <Outlet />
       </main>
-      <footer className="border-t border-line">
-        <div className="mx-auto max-w-5xl px-5 py-5 text-xs text-faint">
-          Respostas a partir de documentos públicos da CVM. Não é recomendação de investimento.
+      {/* Status bar, like the bottom line of a terminal. */}
+      <footer className="border-t border-line bg-panel">
+        <div className="label mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
+          <span className="flex items-center gap-2 text-pos">
+            <span className="dot dot-live" aria-hidden />
+            Fonte: dados abertos da CVM
+          </span>
+          <span>Respostas com citação da fonte</span>
+          <span className="sm:ml-auto">Não é recomendação de investimento</span>
         </div>
       </footer>
     </div>

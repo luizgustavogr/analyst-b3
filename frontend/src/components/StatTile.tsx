@@ -15,8 +15,8 @@ export function StatTile({
   alert?: boolean;
 }) {
   return (
-    <div className={`card p-4 ${alert ? "border-danger/40" : ""}`}>
-      <div className={`flex items-center gap-1.5 text-xs ${alert ? "text-danger" : "text-muted"}`}>
+    <div className={`card border-t-2 p-4 ${alert ? "border-danger/40 border-t-danger" : "border-t-line-strong"}`}>
+      <div className={`label flex items-center gap-1.5 ${alert ? "!text-danger" : ""}`}>
         {alert && (
           <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
             <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v5m0 3h.01" strokeLinecap="round" />
@@ -24,7 +24,7 @@ export function StatTile({
         )}
         {label}
       </div>
-      <div className={`mt-1 text-3xl font-semibold tracking-tight ${alert ? "text-danger" : "text-ink"}`}>
+      <div className={`num mt-2 text-3xl font-semibold tracking-tight ${alert ? "text-danger" : "text-ink"}`}>
         {typeof value === "number" ? value.toLocaleString("pt-BR") : value}
       </div>
       <div className="mt-1 text-xs text-faint">{note}</div>
@@ -40,9 +40,9 @@ export function QuotaTile() {
   const share = left / data.daily_limit;
   const fill = share < 0.1 ? "var(--viz-failed)" : share < 0.25 ? "var(--viz-progress)" : "var(--viz-searchable)";
   return (
-    <div className="card p-4" title={`Renova em ${formatDateTime(data.resets_at)}`}>
-      <div className="text-xs text-muted">Gemini hoje</div>
-      <div className="mt-1 text-3xl font-semibold tracking-tight text-ink">
+    <div className="card border-t-2 border-t-accent p-4" title={`Renova em ${formatDateTime(data.resets_at)}`}>
+      <div className="label">Gemini hoje</div>
+      <div className="num mt-2 text-3xl font-semibold tracking-tight text-ink">
         {left}
         <span className="text-base font-normal text-faint">/{data.daily_limit}</span>
       </div>

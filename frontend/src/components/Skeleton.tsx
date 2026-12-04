@@ -6,7 +6,7 @@ export function Bone({ className = "" }: { className?: string }) {
 export function AnswerSkeleton({ label, sources = 2 }: { label: string; sources?: number }) {
   return (
     <section className="space-y-6" aria-busy="true">
-      <div className="card p-6">
+      <div className="card border-t-2 border-t-accent p-6">
         <div className="mb-4 flex items-center justify-between">
           <Bone className="h-5 w-20" />
           <span className="flex items-center gap-2 text-xs text-muted" aria-live="polite">

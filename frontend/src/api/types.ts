@@ -113,3 +113,12 @@ export interface Job {
   started_at: string | null;
   finished_at: string | null;
 }
+
+/** One covered company on the home board (GET /companies). */
+export interface CompanySummary {
+  tickers: string[];
+  name: string;
+  documents: number;
+  latest_filing: string | null;
+  latest_period: string | null;
+}

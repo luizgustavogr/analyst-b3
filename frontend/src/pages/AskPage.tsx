@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { streamAgent } from "../api/sse";
@@ -12,6 +12,8 @@ import { type Mode, QuestionForm } from "../components/QuestionForm";
 
 export function AskPage() {
   const queryClient = useQueryClient();
+  // The board's numbers change only when new filings are processed: no refetching.
+  const companies = useQuery({ queryKey: ["companies"], queryFn: api.companies, staleTime: Infinity });
   const [mode, setMode] = useState<Mode | null>(null);
   const ask = useMutation({
     mutationFn: api.ask,
@@ -65,6 +67,8 @@ export function AskPage() {
     <div className="space-y-8">
       <QuestionForm
         busy={ask.isPending || agentBusy}
+        companies={companies.data}
+        compact={mode !== null}
         onSubmit={(question, chosen) => {
           setMode(chosen);
           if (chosen === "ask") ask.mutate(question);

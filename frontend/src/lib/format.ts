@@ -57,3 +57,9 @@ export const JOB_RESULT_LABELS: Record<string, string> = {
   parses_queued: "parsings",
   embeds_queued: "embeddings",
 };
+
+/** "2026-09-30" -> "3T26": the quarter a period ends, the way Brazilian reports name it. */
+export function quarter(iso: string): string {
+  const [year, month] = iso.slice(0, 7).split("-");
+  return `${Math.ceil(Number(month) / 3)}T${year.slice(2)}`;
+}

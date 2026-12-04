@@ -10,10 +10,10 @@ function SourceCard({ id, children }: { id?: string; children: ReactNode }) {
     <li
       id={id ? `cite-${id}` : undefined}
       tabIndex={id ? -1 : undefined}
-      className="card relative p-4 text-sm outline-none"
+      className="card relative border-l-2 border-l-line-strong p-4 text-sm outline-none"
     >
       {id && (
-        <span className="num absolute top-3 right-3 rounded-sm bg-surface px-1.5 text-[0.7rem] text-muted">
+        <span className="num absolute top-3 right-3 border border-accent/40 bg-accent-soft px-1.5 text-[0.7rem] font-semibold text-accent">
           {id}
         </span>
       )}
@@ -64,7 +64,7 @@ export function FactCard({
         {f.ticker ? `${f.ticker} · ` : ""}
         {f.metric.replaceAll("_", " ")}
       </div>
-      <div className="mt-1 text-2xl font-semibold tracking-tight text-ink tabular-nums">{f.value}</div>
+      <div className="num mt-1 text-2xl font-semibold tracking-tight text-ink">{f.value}</div>
       <div className="mt-1 flex flex-wrap items-center gap-2 text-faint">
         <span>{f.period}</span>
         {f.derived && (
