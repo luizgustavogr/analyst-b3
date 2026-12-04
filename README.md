@@ -273,7 +273,10 @@ docker run --rm -v "$PWD/frontend:/app" -w /app node:lts-alpine sh -c "npm ci &&
 
 The **Operação** page shows documents per pipeline stage and the latest collections; starting a
 collection or reprocessing failures asks for `ADMIN_TOKEN` (kept only in the browser tab's
-session). Citations open our copy of the PDF at the cited page, plus the original on CVM.
+session); it leads with headline numbers and a bar per document type showing how its documents
+split across the pipeline. Citations in the answer ([F1], [P2]...) jump to their source, which
+opens our copy of the PDF at the cited page, plus the original on CVM. Light and dark themes
+(following the system, or picked in the header); `/` focuses the question.
 
 ### Backend dependencies
 

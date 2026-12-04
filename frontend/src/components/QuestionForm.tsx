@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { COMPANIES, type Company, examplesFor } from "../lib/companies";
 
 export type Mode = "ask" | "agent";
 
@@ -29,9 +30,30 @@ export function QuestionForm({
 }) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<Mode>("ask");
+  const [company, setCompany] = useState<Company | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const valid = question.trim().length >= 3;
   const submit = () => {
     if (valid && !busy) onSubmit(question.trim(), mode);
+  };
+  const examples = company ? examplesFor(mode, company) : EXAMPLES[mode];
+
+  // "/" anywhere on the page jumps to the question, unless the user is typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select");
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        field.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const pick = (example: string) => {
+    setQuestion(example);
+    field.current?.focus();
   };
 
   return (
@@ -56,7 +78,7 @@ export function QuestionForm({
         <div role="radiogroup" aria-label="Modo" className="relative grid grid-cols-2 rounded-md bg-surface p-1 text-sm">
           <span
             aria-hidden
-            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-sm bg-panel shadow-[0_1px_2px_rgb(31_48_56/0.12)] transition-transform duration-[240ms] ease-[var(--ease-ui)]"
+            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-sm bg-panel shadow-[0_1px_2px_var(--shadow)] transition-transform duration-[240ms] ease-[var(--ease-ui)]"
             style={{ transform: mode === "agent" ? "translateX(100%)" : "none" }}
           />
           {MODES.map((m) => (
@@ -83,6 +105,7 @@ export function QuestionForm({
         </label>
         <textarea
           id="question"
+          ref={field}
           rows={3}
           maxLength={500}
           value={question}
@@ -97,7 +120,12 @@ export function QuestionForm({
           className="block w-full resize-none bg-transparent px-4 pt-4 text-[1.0625rem] text-ink placeholder:text-faint focus:outline-none focus-visible:outline-none"
         />
         <div className="flex items-center justify-between gap-3 px-4 pt-1 pb-3">
-          <span className="text-xs text-faint">{MODES.find((m) => m.value === mode)?.hint}</span>
+          <span className="text-xs text-faint">
+            {MODES.find((m) => m.value === mode)?.hint}
+            <span className="hidden sm:inline">
+              {" "}· <kbd className="num rounded-sm border border-line px-1">/</kbd> para perguntar
+            </span>
+          </span>
           <button type="submit" disabled={!valid || busy} className="btn btn-primary">
             {busy ? "Pensando…" : "Enviar"}
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
@@ -107,17 +135,42 @@ export function QuestionForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {EXAMPLES[mode].map((example) => (
-          <button
-            key={example}
-            type="button"
-            onClick={() => setQuestion(example)}
-            className="rounded-sm border border-line bg-panel px-3 py-1.5 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
-          >
-            {example}
-          </button>
-        ))}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
+          <span className="mr-1 text-xs text-faint">Sugestões para</span>
+          {COMPANIES.map((c) => {
+            const active = company?.ticker === c.ticker;
+            return (
+              <button
+                key={c.ticker}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCompany(active ? null : c)}
+                className={`flex items-center gap-1.5 rounded-sm border px-2.5 py-1 text-xs transition-colors duration-150 ${
+                  active
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-line bg-panel text-muted hover:border-line-strong hover:text-ink"
+                }`}
+              >
+                <span className="font-medium">{c.name}</span>{" "}
+                <span className="num text-[0.68rem] opacity-70">{c.ticker}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {examples.map((example) => (
+            <button
+              key={example}
+              type="button"
+              onClick={() => pick(example)}
+              className="rounded-sm px-2 py-1 text-left text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
+            >
+              <span aria-hidden className="mr-1.5 text-faint">↳</span>
+              {example}
+            </button>
+          ))}
+        </div>
       </div>
     </form>
   );

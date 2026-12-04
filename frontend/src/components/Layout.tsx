@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { ThemeToggle } from "./ThemeToggle";
 import { UsageBadge } from "./UsageBadge";
 
 // The current page carries a 2px bar under its word; the others draw it on hover.
@@ -35,7 +36,10 @@ export function Layout() {
               </NavLink>
             </nav>
           </div>
-          <UsageBadge />
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <UsageBadge />
+            <ThemeToggle />
+          </div>
         </div>
       </header>
       <main id="conteudo" className="mx-auto w-full max-w-5xl flex-1 px-5 py-10">
