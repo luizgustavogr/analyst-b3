@@ -112,14 +112,17 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v7
-      # .env.example supplies the rest, so it is checked against the compose file too;
-      # the required passwords (${VAR:?}) get throwaway values.
+      # As in the README: .env starts as a copy of .env.example (services read it with
+      # env_file), so the example is checked against the compose file too. The
+      # required passwords (${VAR:?}), blank in the example, get throwaway values.
       - name: docker-compose.yml is valid
         env:
           POSTGRES_PASSWORD: ci
           RABBITMQ_PASSWORD: ci
           S3_SECRET_KEY: ci
-        run: docker compose --env-file .env.example config --quiet
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
       - name: Build the API image (runtime target)
         run: docker build --target runtime -t analista-b3-api:ci backend
       - name: The API image starts its app
