@@ -5,13 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Analista B3</title>
-    <script>
-      // Apply the saved theme before the first paint, so a dark page never flashes light.
-      try {
-        const theme = localStorage.getItem("analista-b3-theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch {}
-    </script>
+    <!-- Not a module and not deferred: it must run before the first paint. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
