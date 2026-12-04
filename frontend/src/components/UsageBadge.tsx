@@ -11,7 +11,8 @@ export function UsageBadge() {
   const low = share < 0.1;
   return (
     <div
-      className="flex items-center gap-2.5 text-xs text-muted"
+      // Hidden on phones: four tabs need the room; the Operação page shows the quota.
+      className="hidden items-center gap-2.5 text-xs text-muted sm:flex"
       title={`Chamadas ao Gemini restantes hoje (plano gratuito). Renova em ${formatDateTime(data.resets_at)}.`}
     >
       <span className="hidden sm:inline">Gemini hoje</span>

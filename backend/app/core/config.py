@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # Questions (/ask, /agent) per client (IP; IPv6 /64) per quota day, so one visitor
     # can't spend everyone's quota. An agent question costs up to 4 LLM calls.
     client_daily_limit: int = 15
+    # Forum (app/api/forum.py): topics + replies per client per day, counted apart
+    # from the questions above; and how many distinct clients must report a post
+    # before it is hidden until the operator looks at it.
+    forum_daily_limit: int = 20
+    forum_report_threshold: int = 3
 
     # Evaluation judge for open-text answers. A different model would avoid
     # self-preference bias, but on 2026-12-03 both free candidates failed every call

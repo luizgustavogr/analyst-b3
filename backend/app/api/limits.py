@@ -1,4 +1,4 @@
-"""Per-client daily limit on the routes that call the LLM (/ask, /agent).
+"""Per-client daily limits: questions (/ask, /agent) and forum posts, each its own.
 
 The quota guard (app/llm/quota.py) protects the project from Google: it never
 sends a call the free tier would refuse. But it doesn't tell visitors apart, so a
@@ -57,9 +57,20 @@ def client_key(host: str | None) -> str:
     return str(ip)
 
 
-def register(db: Session, client: str, route: str, now: datetime | None = None) -> None:
-    """Counts one question for `client`, or raises ClientLimitExceeded."""
+def _limit(bucket: str) -> int:
     s = get_settings()
+    return {"llm": s.client_daily_limit, "forum": s.forum_daily_limit}[bucket]
+
+
+def register(
+    db: Session, client: str, route: str, now: datetime | None = None, *, bucket: str = "llm"
+) -> None:
+    """Counts one request for `client` in `bucket`, or raises ClientLimitExceeded.
+
+    Each bucket is its own allowance: "llm" for questions, "forum" for posts.
+    """
+    s = get_settings()
+    limit = _limit(bucket)
     now = now or datetime.now(UTC)
     start = day_start(now, s.llm_quota_timezone)
     # Lock per client: two requests from the same client can't both see "14 of 15"
@@ -71,25 +82,41 @@ def register(db: Session, client: str, route: str, now: datetime | None = None) 
     asked = db.scalar(
         select(func.count())
         .select_from(ClientRequest)
-        .where(ClientRequest.client == client, ClientRequest.created_at >= start)
+        .where(
+            ClientRequest.client == client,
+            ClientRequest.bucket == bucket,
+            ClientRequest.created_at >= start,
+        )
     )
-    if asked >= s.client_daily_limit:
+    if asked >= limit:
         db.rollback()
         retry_after = int((start + timedelta(days=1) - now).total_seconds()) + 1
-        raise ClientLimitExceeded(s.client_daily_limit, retry_after)
+        raise ClientLimitExceeded(limit, retry_after)
     db.execute(delete(ClientRequest).where(ClientRequest.created_at < now - RETENTION))
-    db.add(ClientRequest(client=client, route=route[:30]))
+    db.add(ClientRequest(client=client, route=route[:30], bucket=bucket))
     db.commit()  # releases the lock
+
+
+def request_client(request: Request) -> str:
+    return client_key(request.client.host if request.client else None)
+
+
+def _enforce(request: Request, db: Session, bucket: str, what: str) -> None:
+    try:
+        register(db, request_client(request), request.url.path, bucket=bucket)
+    except ClientLimitExceeded as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"limite de {exc.limit} {what} por dia atingido para este endereço",
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
 
 
 def limit_client(request: Request, db: Annotated[Session, Depends(get_db)]) -> None:
     """FastAPI dependency for the routes that call the LLM."""
-    host = request.client.host if request.client else None
-    try:
-        register(db, client_key(host), request.url.path)
-    except ClientLimitExceeded as exc:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            f"limite de {exc.limit} perguntas por dia atingido para este endereço",
-            headers={"Retry-After": str(exc.retry_after_seconds)},
-        ) from exc
+    _enforce(request, db, "llm", "perguntas")
+
+
+def limit_forum_post(request: Request, db: Session) -> None:
+    """Called by the forum's write routes (not a dependency: the operator is exempt)."""
+    _enforce(request, db, "forum", "publicações no fórum")

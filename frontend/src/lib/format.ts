@@ -63,3 +63,16 @@ export function quarter(iso: string): string {
   const [year, month] = iso.slice(0, 7).split("-");
   return `${Math.ceil(Number(month) / 3)}T${year.slice(2)}`;
 }
+
+const relative = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+
+/** "há 5 minutos", "ontem", "há 3 dias"; older than a month: the date. */
+export function ago(iso: string, now = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return "agora";
+  if (abs < 3600) return relative.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return relative.format(Math.round(seconds / 3600), "hour");
+  if (abs < 30 * 86_400) return relative.format(Math.round(seconds / 86_400), "day");
+  return formatDate(iso);
+}

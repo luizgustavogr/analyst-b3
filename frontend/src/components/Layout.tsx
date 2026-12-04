@@ -3,7 +3,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { UsageBadge } from "./UsageBadge";
 
 // Terminal tabs: the current page is lit in amber with a bar on top; the others
-// light up on hover. The key hint (F1-F3) is decoration, hidden from readers.
+// light up on hover. The key hint (F1-F4) is decoration, hidden from readers.
 const tab = ({ isActive }: { isActive: boolean }) =>
   `relative flex items-center gap-2 px-1.5 py-3 font-mono text-[0.6875rem] tracking-[0.04em] sm:px-3 sm:text-xs sm:tracking-[0.08em] uppercase transition-colors duration-150 before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:transition-colors before:duration-150 ${
     isActive
@@ -11,10 +11,12 @@ const tab = ({ isActive }: { isActive: boolean }) =>
       : "text-muted hover:text-ink before:bg-transparent hover:before:bg-line-strong"
   }`;
 
+// "end": Início is lit only on / itself; Fórum stays lit on /forum/123 too.
 const TABS = [
-  { to: "/", label: "Início" },
-  { to: "/perguntas", label: "Perguntas" },
-  { to: "/operacao", label: "Operação" },
+  { to: "/", label: "Início", end: true },
+  { to: "/perguntas", label: "Perguntas", end: true },
+  { to: "/forum", label: "Fórum", end: false },
+  { to: "/operacao", label: "Operação", end: true },
 ];
 
 export function Layout() {
@@ -41,7 +43,7 @@ export function Layout() {
             </Link>
             <nav className="flex items-stretch border-x border-line">
               {TABS.map((t, i) => (
-                <NavLink key={t.to} to={t.to} end className={tab}>
+                <NavLink key={t.to} to={t.to} end={t.end} className={tab}>
                   <span className="hidden text-faint md:inline" aria-hidden>
                     F{i + 1}
                   </span>

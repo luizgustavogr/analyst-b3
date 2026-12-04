@@ -1,12 +1,13 @@
 import { ApiError } from "../api/client";
 
 /** What to tell the user for each API failure, in Portuguese. */
-export function errorText(error: unknown): string {
+export function errorText(error: unknown, limitOf = "perguntas"): string {
   if (error instanceof ApiError) {
-    // 429 has three sources, all "too many questions": nginx (a burst from this IP),
-    // the API's per-client daily limit, or the shared Gemini free-tier quota.
+    // 429 for questions has three sources, all "too many questions": nginx (a burst
+    // from this IP), the API's per-client daily limit, or the shared Gemini quota.
+    // The forum passes its own noun ("publicações").
     if (error.status === 429) {
-      return `Limite de perguntas atingido.${waitText(error.retryAfter)}`;
+      return `Limite de ${limitOf} atingido.${waitText(error.retryAfter)}`;
     }
     if (error.status === 401) return "Token de administrador inválido.";
     if (error.status === 403) return "ADMIN_TOKEN não está configurado no servidor (.env).";
