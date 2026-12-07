@@ -3,7 +3,7 @@
 FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 # ---- base: Python + uv + dependency manifests (shared by every target) ----
-FROM python:3.12-slim AS base
+FROM python:3.15-slim AS base
 
 # uv copied from the official image: installs dependencies much faster than pip.
 COPY --from=uv /uv /uvx /bin/
