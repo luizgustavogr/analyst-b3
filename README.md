@@ -61,6 +61,7 @@ analista-b3/
     │   ├── agent/       # LangGraph research agent and its tools
     │   ├── market/      # market data (dados-b3, off by default) and B3's COTAHIST prices
     │   ├── impact/      # event study: how the price reacted to each filing
+    │   ├── network/     # market network: correlations, minimum spanning tree, communities
     │   └── eval/        # evaluation harness
     ├── alembic/         # database migrations
     └── tests/
@@ -255,6 +256,8 @@ LangGraph ReAct loop where Gemini picks tools, sees their results and answers by
   interface, trimmed and cached per ticker and day in `market_cache`;
 - `impacto_evento`: how the price reacted to a material fact or earnings release (see below),
   filtered by date and by words of the title; cited as `I#`;
+- `rede_mercado`: how an asset moves with the Ibovespa, Brent, the dollar and its closest peers
+  (see below); cited as `R#`;
 - `calculadora`: exact arithmetic (parsed with `ast`, no `eval`).
 
 A typical question costs 2 Gemini calls; the cap is `AGENT_MAX_LLM_CALLS=4`, enforced by structure
@@ -313,6 +316,33 @@ The method comes from the group paper "Impacto de Eventos Exógenos sobre o Merc
 [euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros](https://github.com/euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros).
 It is reimplemented here with the market model (the paper's code used a constant mean) and payout
 adjustment.
+
+## Market network (`/network`)
+
+```bash
+curl localhost:8000/network
+```
+
+Who moves with whom: the most traded shares, the Ibovespa, oil and the dollar as a graph. Shown in
+the **Rede** tab and through the agent's `rede_mercado` tool ("PETR4 anda mais com o Brent ou com o
+Ibovespa?"). Computed from our own tables (no LLM, no quota) and cached per day in memory.
+
+- **Assets**: the 40 shares with the highest traded volume over the window (one class per company,
+  in at least 90% of the sessions), always with the covered companies; BOVA11 for the Ibovespa;
+  Brent (EIA's `DCOILBRENTEU` via FRED, public domain) and the dollar (Banco Central's PTAX, SGS
+  series 1). `collect.sync_prices` now keeps every round-lot share of COTAHIST with its volume and
+  loads Brent and PTAX into `daily_prices` as `BRENT` and `USDBRL`.
+- **Correlation**: Pearson on daily log returns over the last 252 sessions, pair by pair over the
+  days both have (Brent follows the U.S. calendar), at least 200 in common. Moves above 20% in a
+  day (splits, reverse splits) are dropped.
+- **Tree**: Mantegna's distance `√(2(1 − ρ))` and Kruskal's minimum spanning tree: each asset hangs
+  on the one it moves most with. Drawn radially from the most central asset.
+- **Communities**: Louvain (fixed seed) on the positive correlations; the modularity Q says how
+  separate they are. **Centrality**: degree and betweenness on the tree.
+
+Limits, also on the page: BOVA11 contains the shares themselves, which lifts their correlation with
+it; PTAX is fixed around 13h, not at the close; iron ore is left out (no free daily series).
+Correlation is association, not cause, and it changes over time.
 
 ## Evaluation
 

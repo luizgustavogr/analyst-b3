@@ -3,6 +3,7 @@ import { pdfUrl } from "../api/client";
 import type { AgentCitation, FactCitation, PassageCitation } from "../api/types";
 import { formatDate } from "../lib/format";
 import { FLAG_LABELS, impactLink, pct, signed } from "../lib/impact";
+import { networkLink, nodeLabel, rhoText } from "../lib/network";
 import type { ImpactFlag } from "../api/types";
 import { Link } from "react-router";
 import { ImpactBadge } from "./ImpactBadge";
@@ -143,6 +144,31 @@ function ImpactCard({ id, data }: { id: string; data: Record<string, unknown> })
   );
 }
 
+function NetworkCard({ id, data }: { id: string; data: Record<string, unknown> }) {
+  const code = String(data.code);
+  const correlations = (data.correlations ?? []) as { code: string; label: string; rho: number | null }[];
+  return (
+    <SourceCard id={id}>
+      <div className="pr-10 font-medium text-ink">{nodeLabel(code)} · rede do mercado</div>
+      <div className="mt-0.5 text-faint">
+        correlação diária, <span className="num">{formatDate(String(data.start))}</span> a{" "}
+        <span className="num">{formatDate(String(data.end))}</span>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1">
+        {correlations.map((c) => (
+          <div key={c.code} className="contents">
+            <dt className="text-muted">{c.label}</dt>
+            <dd className="num text-right text-ink">{rhoText(c.rho)}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link className="link mt-3 inline-block font-medium text-accent" to={networkLink(code)}>
+        Ver na rede
+      </Link>
+    </SourceCard>
+  );
+}
+
 function CalculationCard({ id, data }: { id: string; data: Record<string, unknown> }) {
   return (
     <SourceCard id={id}>
@@ -171,6 +197,8 @@ export function AgentCitations({ citations }: { citations: AgentCitation[] }) {
             return <MarketCard key={c.id} id={c.id} data={c.data} />;
           case "impact":
             return <ImpactCard key={c.id} id={c.id} data={c.data} />;
+          case "network":
+            return <NetworkCard key={c.id} id={c.id} data={c.data} />;
           case "calculation":
             return <CalculationCard key={c.id} id={c.id} data={c.data} />;
         }

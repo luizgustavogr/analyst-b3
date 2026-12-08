@@ -10,6 +10,7 @@ import { ForumPage } from "./pages/ForumPage";
 import { ForumTopicPage } from "./pages/ForumTopicPage";
 import { HomePage } from "./pages/HomePage";
 import { ImpactPage } from "./pages/ImpactPage";
+import { NetworkPage } from "./pages/NetworkPage";
 import { OpsPage } from "./pages/OpsPage";
 
 // Answers cost LLM quota: never re-send a question on its own.
@@ -30,6 +31,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="forum" element={<ForumPage />} />
             <Route path="forum/:id" element={<ForumTopicPage />} />
             <Route path="impacto" element={<ImpactPage />} />
+            <Route path="rede" element={<NetworkPage />} />
             <Route path="operacao" element={<OpsPage />} />
           </Route>
         </Routes>

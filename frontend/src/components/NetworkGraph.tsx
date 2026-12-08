@@ -1,0 +1,176 @@
+import { useState } from "react";
+import type { MarketNetwork, NetworkNode } from "../api/types";
+import { communityColor, nodeLabel, nodeName, rhoOf, rhoText } from "../lib/network";
+import { useWidth } from "../lib/useWidth";
+
+const PAD = { x: 34, y: 22 };
+
+/** Square for the index, diamond for oil and the dollar, circle for shares. */
+function Mark({ n, r }: { n: NetworkNode; r: number }) {
+  const fill = communityColor(n.community);
+  const hollow = n.community === 0;
+  const common = {
+    fill,
+    stroke: hollow ? "var(--muted)" : "var(--panel)",
+    strokeWidth: hollow ? 1.5 : 2,
+  };
+  if (n.kind === "index") return <rect x={-r} y={-r} width={2 * r} height={2 * r} rx={2} {...common} />;
+  if (n.kind === "macro") {
+    const d = r * 1.3;
+    return <path d={`M0,${-d} L${d},0 L0,${d} L${-d},0 Z`} {...common} />;
+  }
+  return <circle r={r} {...common} />;
+}
+
+/**
+ * The minimum spanning tree drawn from the server's layout: each asset hangs on
+ * the one it moves most with. Thicker lines are stronger correlations, bigger
+ * marks lie on more paths between the others (betweenness).
+ */
+export function NetworkGraph({
+  net,
+  selected,
+  community,
+  onSelect,
+}: {
+  net: MarketNetwork;
+  selected: string | null;
+  community: number | null;
+  onSelect: (code: string) => void;
+}) {
+  const [hover, setHover] = useState<string | null>(null);
+  const [box, W] = useWidth<HTMLDivElement>();
+  const H = Math.round(Math.max(380, Math.min(600, W * 0.7)));
+  const px = (x: number) => PAD.x + x * (W - 2 * PAD.x);
+  const py = (y: number) => PAD.y + y * (H - 2 * PAD.y);
+  const at = new Map(net.nodes.map((n) => [n.code, n]));
+  const maxB = Math.max(...net.nodes.map((n) => n.betweenness), 1e-9);
+  const radius = (n: NetworkNode) => 4.5 + 8 * Math.sqrt(n.betweenness / maxB);
+
+  // The selected (or hovered) asset's tree links are drawn dark. Only hovering or a
+  // highlighted community fades the rest: the whole tree stays readable otherwise.
+  const focus = hover ?? selected;
+  const neighbors = new Set(
+    hover ? net.edges.filter((e) => e.a === hover || e.b === hover).flatMap((e) => [e.a, e.b]) : [],
+  );
+  const lit = (code: string) =>
+    community !== null ? at.get(code)?.community === community : hover === null || neighbors.has(code);
+
+  const shown = hover ? at.get(hover) : undefined;
+  const pairWith = selected && hover && hover !== selected ? rhoOf(net, selected, hover) : null;
+
+  return (
+    <div className="relative" ref={box}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-auto w-full touch-manipulation"
+        role="group"
+        aria-label={`Árvore geradora mínima de ${net.nodes.length} ativos`}
+        onMouseLeave={() => setHover(null)}
+      >
+        {net.edges.map((e) => {
+          const a = at.get(e.a)!;
+          const b = at.get(e.b)!;
+          const on = lit(e.a) && lit(e.b);
+          const strong = focus !== null && community === null && (e.a === focus || e.b === focus);
+          return (
+            <line
+              key={`${e.a}-${e.b}`}
+              x1={px(a.x)}
+              y1={py(a.y)}
+              x2={px(b.x)}
+              y2={py(b.y)}
+              stroke={strong ? "var(--ink)" : "var(--line-strong)"}
+              strokeWidth={1 + 3 * Math.max(e.rho, 0)}
+              strokeLinecap="round"
+              opacity={on ? 1 : 0.25}
+              className="transition-opacity duration-150"
+            />
+          );
+        })}
+
+        {net.nodes.map((n) => {
+          const r = radius(n);
+          const on = lit(n.code);
+          const isSel = n.code === selected;
+          const label = nodeLabel(n.code);
+          const right = px(n.x) < W - 70;
+          return (
+            <g
+              key={n.code}
+              transform={`translate(${px(n.x)},${py(n.y)})`}
+              opacity={on ? 1 : 0.3}
+              className="cursor-pointer outline-none transition-opacity duration-150"
+              tabIndex={0}
+              role="button"
+              aria-pressed={isSel}
+              aria-label={`${n.code}${nodeName(n.code) ? `, ${nodeName(n.code)}` : ""}`}
+              onMouseEnter={() => setHover(n.code)}
+              onFocus={() => setHover(n.code)}
+              onBlur={() => setHover(null)}
+              onClick={() => onSelect(n.code)}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  onSelect(n.code);
+                }
+              }}
+            >
+              {/* The hit target is bigger than the mark. */}
+              <circle r={Math.max(r + 6, 12)} fill="transparent" />
+              {(isSel || n.covered) && (
+                <circle
+                  r={r + (n.kind === "macro" ? 6 : 4)}
+                  fill="none"
+                  stroke={isSel ? "var(--accent)" : "var(--ink)"}
+                  strokeWidth={isSel ? 2 : 1.25}
+                />
+              )}
+              <Mark n={n} r={r} />
+              <text
+                x={right ? r + 5 : -(r + 5)}
+                y={3.5}
+                textAnchor={right ? "start" : "end"}
+                className={`pointer-events-none font-mono text-[10.5px] ${
+                  isSel || n.covered || n.kind !== "stock" ? "fill-[var(--ink)] font-semibold" : "fill-[var(--muted)]"
+                }`}
+                style={{ paintOrder: "stroke", stroke: "var(--panel)", strokeWidth: 3, strokeLinejoin: "round" }}
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      {shown && (
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 border border-line-strong bg-panel px-2.5 py-1.5 text-xs shadow-lg"
+          style={{
+            left: `${Math.min(85, Math.max(15, (px(shown.x) / W) * 100))}%`,
+            top: py(shown.y) + radius(shown) + 10,
+          }}
+          role="status"
+        >
+          <div className="label text-ink">
+            {shown.code}
+            {nodeName(shown.code) && <span className="text-muted normal-case"> · {nodeName(shown.code)}</span>}
+          </div>
+          {pairWith !== null ? (
+            <div className="num mt-0.5 text-muted">
+              ρ com {nodeLabel(selected!)} <span className="font-semibold text-ink">{rhoText(pairWith)}</span>
+            </div>
+          ) : shown.code === "BOVA11" ? (
+            <div className="num mt-0.5 text-muted">
+              <span className="font-semibold text-ink">{shown.degree}</span> ligações na árvore
+            </div>
+          ) : (
+            <div className="num mt-0.5 text-muted">
+              ρ com Ibovespa <span className="font-semibold text-ink">{rhoText(rhoOf(net, shown.code, "BOVA11"))}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

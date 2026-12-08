@@ -5,6 +5,7 @@ const TOOL_LABELS: Record<string, string> = {
   metricas_cvm: "Consultando números da CVM",
   dados_mercado: "Consultando dados de mercado",
   impacto_evento: "Medindo a reação do preço",
+  rede_mercado: "Consultando a rede do mercado",
   calculadora: "Calculando",
 };
 
@@ -16,6 +17,10 @@ export function describeArgs(tool: string, args: Record<string, unknown>): strin
   if (tool === "calculadora") return String(args.expressao ?? "");
   if (tool === "dados_mercado") return `${args.empresa_ou_ticker} · ${args.tipo}`;
   if (tool === "impacto_evento") return [args.empresa_ou_ticker, args.data, args.assunto].filter(Boolean).join(" · ");
+  if (tool === "rede_mercado") {
+    const others = Array.isArray(args.comparar_com) ? args.comparar_com.join(", ") : "";
+    return [args.ativo, others && `vs ${others}`].filter(Boolean).join(" · ");
+  }
   if (tool === "metricas_cvm") {
     const metrics = Array.isArray(args.metricas) ? args.metricas.join(", ") : "";
     return [args.empresa, metrics, args.periodo].filter(Boolean).join(" · ");

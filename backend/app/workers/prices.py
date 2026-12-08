@@ -1,10 +1,11 @@
-"""Prices and payouts for app/impact: B3's COTAHIST closes + dados-b3 payout history.
+"""Prices for app/impact and app/network: COTAHIST closes, macro series, payouts.
 
 Task sync_prices (daily, Celery Beat; also run by hand to backfill):
-- Closes of the scoped tickers and the benchmark, from the first year an event
-  needs (estimation window included) to today. Past years come from the yearly
-  file once; recent sessions from the daily files, so the ~100 MB current-year
-  file is downloaded only when many sessions are missing.
+- Closes and traded volume of every round-lot share and the benchmark, from the
+  first year an event or the market network needs to today. Past years come
+  from the yearly file once; recent sessions from the daily files, so the
+  ~100 MB current-year file is downloaded only when many sessions are missing.
+- Brent and the dollar (app/market/macro.py), for the market network.
 - Payouts, when market data is on (MARKET_DATA_ENABLED): each ticker's whole
   history, once a day, counted against the dados-b3 daily limit like any query.
 
@@ -31,6 +32,7 @@ from app.core.logging import get_logger
 from app.cvm.scope import IMPACT_DOC_TYPES
 from app.db.models import DailyPrice, Document, MarketCache, Payout
 from app.db.session import SessionLocal
+from app.market import macro
 from app.market.cotahist import (
     BENCHMARK,
     Quote,
@@ -51,6 +53,10 @@ MAX_DAILY_FILES = 15
 # Calendar days of history before the oldest event: ~140 sessions of estimation
 # and gap need ~200 days; a year leaves room for holidays and missing sessions.
 HISTORY_BEFORE_EVENTS = timedelta(days=365)
+# The market network correlates the last 252 sessions: ~370 calendar days.
+NETWORK_HISTORY = timedelta(days=400)
+UPSERT_BATCH = 5000  # rows per INSERT: 4 columns stay well under Postgres' 65k parameters
+SGS_MAX_SPAN = timedelta(days=3650)  # SGS serves at most 10 years of a daily series per call
 PAYOUTS_TOOL = "historico_proventos"  # its row in market_cache counts against the limit
 # Share class of a ticker by its number, as dados-b3 labels it (tipo_acao).
 SHARE_CLASS = {"3": "ON", "4": "PN", "5": "PNA", "6": "PNB", "11": "UNT"}
@@ -86,24 +92,34 @@ def payout_rows(raw: dict[str, Any], ticker: str) -> list[dict[str, Any]]:
     return rows
 
 
-def _upsert_quotes(db: Session, quotes: Iterable[Quote]) -> int:
-    values = [{"ticker": q.ticker, "trade_date": q.trade_date, "close": q.close} for q in quotes]
-    if values:
-        stmt = insert(DailyPrice).values(values)
+def _upsert_closes(db: Session, values: list[dict[str, Any]]) -> int:
+    for start in range(0, len(values), UPSERT_BATCH):
+        stmt = insert(DailyPrice).values(values[start : start + UPSERT_BATCH])
         db.execute(
             stmt.on_conflict_do_update(
                 index_elements=[DailyPrice.ticker, DailyPrice.trade_date],
-                set_={"close": stmt.excluded.close},
+                set_={"close": stmt.excluded.close, "volume": stmt.excluded.volume},
             )
         )
-        db.commit()
+    db.commit()
     return len(values)
+
+
+def _upsert_quotes(db: Session, quotes: Iterable[Quote]) -> int:
+    return _upsert_closes(
+        db,
+        [
+            {"ticker": q.ticker, "trade_date": q.trade_date, "close": q.close, "volume": q.volume}
+            for q in quotes
+        ],
+    )
 
 
 def _quotes_in_zip(path_or_bytes: Path | bytes) -> list[Quote]:
     source = io.BytesIO(path_or_bytes) if isinstance(path_or_bytes, bytes) else path_or_bytes
     with zipfile.ZipFile(source) as zf, zf.open(zf.namelist()[0]) as member:
-        return list(parse_cotahist(io.TextIOWrapper(member, encoding="latin-1"), PRICE_TICKERS))
+        lines = io.TextIOWrapper(member, encoding="latin-1")
+        return list(parse_cotahist(lines, PRICE_TICKERS, round_lots=True))
 
 
 def _load_year(db: Session, http: httpx.Client, year: int) -> int:
@@ -126,13 +142,14 @@ def _load_day(db: Session, http: httpx.Client, day: date) -> int:
     return _upsert_quotes(db, _quotes_in_zip(response.content))
 
 
-def first_year_needed(db: Session, current_year: int) -> int:
+def first_year_needed(db: Session, day: date) -> int:
     oldest = db.scalar(
         select(func.min(Document.delivered_on)).where(Document.doc_type.in_(IMPACT_DOC_TYPES))
     )
+    network = (day - NETWORK_HISTORY).year
     if oldest is None:
-        return current_year - 1
-    return (oldest - HISTORY_BEFORE_EVENTS).year
+        return min(day.year - 1, network)
+    return min((oldest - HISTORY_BEFORE_EVENTS).year, network)
 
 
 def _last_session(db: Session, year: int | None = None) -> date | None:
@@ -142,13 +159,29 @@ def _last_session(db: Session, year: int | None = None) -> date | None:
     return db.scalar(query)
 
 
+def _loaded_without_volume(db: Session, year: int) -> bool:
+    """Sessions stored before every round-lot share was kept: read the year again once."""
+    return bool(
+        db.scalar(
+            select(func.count()).where(
+                DailyPrice.ticker == BENCHMARK,
+                func.extract("year", DailyPrice.trade_date) == year,
+                DailyPrice.volume.is_(None),
+            )
+        )
+    )
+
+
 def sync_closes(db: Session, http: httpx.Client, day: date) -> dict[str, int]:
     loaded = {"years": 0, "days": 0, "rows": 0}
-    for year in range(first_year_needed(db, day.year), day.year):
+    for year in range(first_year_needed(db, day), day.year):
         last = _last_session(db, year)
-        if last is not None and last >= date(year, 12, 20):
+        if last is not None and last >= date(year, 12, 20) and not _loaded_without_volume(db, year):
             continue  # the year is in (the last sessions of December are there)
         loaded["rows"] += _load_year(db, http, year)
+        loaded["years"] += 1
+    if _loaded_without_volume(db, day.year):
+        loaded["rows"] += _load_year(db, http, day.year)
         loaded["years"] += 1
 
     last = _last_session(db)
@@ -226,12 +259,45 @@ def sync_payouts(db: Session, day: date) -> dict[str, int]:
     return done
 
 
+def sync_macro(db: Session, http: httpx.Client, day: date) -> dict[str, int]:
+    """Brent and the dollar since the first year needed. Each refresh rewrites the
+    window (a few thousand rows), so revised values are picked up too."""
+    start = date(first_year_needed(db, day), 1, 1)
+    response = http.get(macro.BRENT_URL)
+    response.raise_for_status()
+    points = [p for p in macro.parse_brent(response.text) if p.day >= start]
+    cursor = start
+    while cursor <= day:
+        end = min(cursor + SGS_MAX_SPAN, day)
+        response = http.get(macro.SGS_URL, params=macro.ptax_params(cursor, end))
+        response.raise_for_status()
+        points += macro.parse_ptax(response.json())
+        cursor = end + timedelta(days=1)
+    _upsert_closes(
+        db,
+        [
+            {"ticker": p.series, "trade_date": p.day, "close": p.value, "volume": None}
+            for p in points
+        ],
+    )
+    return {s: sum(1 for p in points if p.series == s) for s in macro.MACRO_SERIES}
+
+
 @celery_app.task(name="collect.sync_prices")
 def sync_prices() -> dict[str, Any]:
     day = today()
+    timeout = get_settings().cvm_http_timeout_seconds
     with SessionLocal() as db:
-        with b3_client(get_settings().cvm_http_timeout_seconds) as http:
+        with b3_client(timeout) as http:
             closes = sync_closes(db, http, day)
+        try:
+            with macro.macro_client(timeout) as http:
+                macro_rows = sync_macro(db, http, day)
+        except (httpx.HTTPError, ValueError) as exc:
+            # The network shows the macro series it has; the closes above still count.
+            log.warning("macro_sync_failed", error=repr(exc))
+            db.rollback()
+            macro_rows = {"failed": 1}
         payouts = sync_payouts(db, day)
-    log.info("prices_synced", closes=closes, payouts=payouts)
-    return {"closes": closes, "payouts": payouts}
+    log.info("prices_synced", closes=closes, macro=macro_rows, payouts=payouts)
+    return {"closes": closes, "macro": macro_rows, "payouts": payouts}

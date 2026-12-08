@@ -1,5 +1,6 @@
 """The agent's tools. Every result is recorded in a SourceRegistry under an id
-(P# passages, F# CVM facts, M# market data, I# price impact, C# calculations): the final answer
+(P# passages, F# CVM facts, M# market data, I# price impact, R# market network,
+C# calculations): the final answer
 cites those ids and the service keeps only ids that a tool really returned.
 
 Tools never raise into the agent: a failure comes back as text ("ERRO: ...") so
@@ -28,6 +29,8 @@ from app.impact.service import company_impact
 from app.impact.study import EVENT_WINDOW
 from app.market.provider import MarketDataError
 from app.market.service import SCOPED_TICKERS, get_market_data
+from app.network import query as network_query
+from app.network.service import market_network
 from app.rag.facts import find_facts
 from app.rag.query import QuestionScope, interpret
 from app.rag.retriever import search
@@ -116,6 +119,15 @@ class ImpactArgs(BaseModel):
     )
     apenas_significativos: bool = Field(
         default=False, description="true = só eventos com reação estatisticamente significativa"
+    )
+
+
+class NetworkArgs(BaseModel):
+    ativo: str = Field(description="ticker, empresa, 'Ibovespa', 'Brent' ou 'dólar'")
+    comparar_com: list[str] | None = Field(
+        default=None,
+        description="outros ativos para ver a correlação, ex.: ['PRIO3', 'Brent']; "
+        "Ibovespa, Brent e dólar já vêm sempre",
     )
 
 
@@ -310,6 +322,30 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             )
         return "\n".join([*lines, method])
 
+    def rede_mercado(ativo: str, comparar_com: list[str] | None = None) -> str:
+        with SessionLocal() as session:
+            market = market_network(session)
+        if market is None:
+            return "ERRO: sem um ano de preços para montar a rede do mercado"
+        codes = set(market.kinds)
+        code = network_query.resolve(ativo, codes)
+        if code is None:
+            return (
+                f"ERRO: {ativo!r} não está na rede (as {len(codes) - 3} ações mais negociadas, "
+                "Ibovespa, Brent e dólar)"
+            )
+        others = [network_query.resolve(c, codes) for c in comparar_com or []]
+        missing = [c for c, r in zip(comparar_com or [], others, strict=True) if r is None]
+        view = network_query.describe(code, market, [o for o in others if o])
+        rid = registry.add("R", "network", view.data)
+        note = (
+            "Correlação mede o quanto os retornos diários andam juntos (-1 a +1); não é causa. "
+            "O Ibovespa contém as próprias ações, o que eleva a correlação delas com ele."
+        )
+        if missing:
+            note += f" Fora da rede: {', '.join(missing)}."
+        return f"[{rid}] {view.text}\n{note}"
+
     def calculadora(expressao: str) -> str:
         try:
             value = calculate(expressao)
@@ -387,6 +423,12 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             ImpactArgs,
             "Como o preço da ação reagiu a fatos relevantes e divulgações de resultado: "
             "retorno anormal acumulado (CAR) e teste z, com preços oficiais da B3 (COTAHIST).",
+        ),
+        tool(
+            rede_mercado,
+            NetworkArgs,
+            "Rede do mercado no último ano: correlação de um ativo com Ibovespa, Brent, dólar "
+            "e outras ações, sua comunidade e centralidade. Use para 'anda mais com X ou Y?'.",
         ),
         tool(
             calculadora,
