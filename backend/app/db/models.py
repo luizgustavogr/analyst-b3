@@ -127,6 +127,10 @@ class Document(TimestampMixin, Base):
     doc_type: Mapped[str] = mapped_column(String(100))  # e.g. "Press-release", "Fato Relevante"
     title: Mapped[str | None] = mapped_column(Text)
     reference_date: Mapped[date]
+    # IPE's Data_Entrega: the day the filing reached CVM and became public. Not the
+    # same as reference_date (an earnings release refers to the quarter's last day).
+    # The event date for app/impact. Null only for rows collected before it existed.
+    delivered_on: Mapped[date | None]
     # CVM lets companies re-file a corrected document; every version is kept
     # and only the latest one is used to answer questions.
     version: Mapped[int] = mapped_column(server_default="1")
@@ -416,3 +420,37 @@ class ForumReport(Base):
     kind: Mapped[str] = mapped_column(String(10))  # "topic" or "reply"
     target_id: Mapped[int] = mapped_column(BigInteger)
     client: Mapped[str] = mapped_column(String(50))
+
+
+class DailyPrice(Base):
+    """A session's closing price from B3's COTAHIST files (app/market/cotahist.py).
+
+    Only the tickers in scope and the market benchmark are kept. Prices are as
+    traded: not adjusted for payouts or splits (app/impact/study.py handles both).
+    """
+
+    __tablename__ = "daily_prices"
+
+    ticker: Mapped[str] = mapped_column(String(12), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(primary_key=True)
+    close: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+
+class Payout(Base):
+    """A cash payout per share (dividend, JCP, capital return), from dados-b3.
+
+    Replaced as a whole per ticker on each refresh (app/workers/prices.py): the
+    provider's history is the source of truth, and two rows may legitimately be
+    equal (two JCP installments of the same value on the same record date).
+    """
+
+    __tablename__ = "payouts"
+    __table_args__ = (Index("ix_payouts_ticker_record_date", "ticker", "record_date"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(12))
+    # "Data com": the last session that trades with the right; the next one is ex.
+    record_date: Mapped[date]
+    kind: Mapped[str] = mapped_column(String(20))  # DIVIDENDO, JCP, RENDIMENTO, RESTITUICAO
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 8))  # R$ per share, gross
+    fetched_on: Mapped[date]

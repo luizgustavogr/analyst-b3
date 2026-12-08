@@ -4,6 +4,7 @@ const TOOL_LABELS: Record<string, string> = {
   buscar_documentos: "Buscando nos documentos",
   metricas_cvm: "Consultando números da CVM",
   dados_mercado: "Consultando dados de mercado",
+  impacto_evento: "Medindo a reação do preço",
   calculadora: "Calculando",
 };
 
@@ -14,6 +15,7 @@ export function toolLabel(tool: string): string {
 export function describeArgs(tool: string, args: Record<string, unknown>): string {
   if (tool === "calculadora") return String(args.expressao ?? "");
   if (tool === "dados_mercado") return `${args.empresa_ou_ticker} · ${args.tipo}`;
+  if (tool === "impacto_evento") return [args.empresa_ou_ticker, args.data, args.assunto].filter(Boolean).join(" · ");
   if (tool === "metricas_cvm") {
     const metrics = Array.isArray(args.metricas) ? args.metricas.join(", ") : "";
     return [args.empresa, metrics, args.periodo].filter(Boolean).join(" · ");

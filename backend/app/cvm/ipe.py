@@ -23,6 +23,7 @@ class Filing:
     species: str
     subject: str
     reference_date: date
+    delivered_on: date  # Data_Entrega: when it reached CVM and became public
     version: int
     url: str
 
@@ -77,6 +78,7 @@ def parse_ipe(lines: Iterable[str], cvm_codes: set[str]) -> list[Filing]:
             species=row["Especie"].strip(),
             subject=row["Assunto"].strip(),
             reference_date=date.fromisoformat(reference),
+            delivered_on=date.fromisoformat(row["Data_Entrega"]),
             version=int(row["Versao"] or 1),
             url=row["Link_Download"],
         )

@@ -73,7 +73,7 @@ describe("errorText", () => {
 
 describe("AskAnswer", () => {
   it("links each passage to our PDF at the cited page and to the CVM original", () => {
-    render(<AskAnswer result={askResult} />);
+    renderWithClient(<AskAnswer result={askResult} />);
     expect(screen.getByText(/R\$ 10 bilhões/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Abrir na p\. 6/ })).toHaveAttribute(
       "href",
@@ -177,7 +177,7 @@ describe("citations in the answer", () => {
   it("turn known markers into buttons that jump to and flash their source", async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
-    render(<AskAnswer result={{ ...askResult, answer: "Lucro de R$ 10 bi [F1], visto em [P1] e [X9]." }} />);
+    renderWithClient(<AskAnswer result={{ ...askResult, answer: "Lucro de R$ 10 bi [F1], visto em [P1] e [X9]." }} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Ver fonte P1" }));
 
@@ -337,7 +337,7 @@ describe("PassageCard", () => {
   const passage = askResult.passages[0];
 
   it("links to the original on CVM", () => {
-    render(<PassageCard p={passage} />);
+    renderWithClient(<PassageCard p={passage} />);
     expect(screen.getByRole("link", { name: "Original na CVM" })).toHaveAttribute(
       "href",
       passage.source_url,
@@ -345,7 +345,7 @@ describe("PassageCard", () => {
   });
 
   it("shows no link when the source URL is not CVM's", () => {
-    render(<PassageCard p={{ ...passage, source_url: "https://phishing.example/login" }} />);
+    renderWithClient(<PassageCard p={{ ...passage, source_url: "https://phishing.example/login" }} />);
     expect(screen.queryByRole("link", { name: "Original na CVM" })).toBeNull();
     // The PDF we store is still one click away.
     expect(screen.getByRole("link", { name: /Abrir na p\./ })).toBeInTheDocument();
