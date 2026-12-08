@@ -26,6 +26,13 @@ BENCHMARK = "BOVA11"
 
 _QUOTE = "01"  # record type: a quote (00 = header, 99 = trailer)
 _CASH_MARKET = "010"  # TPMERC "vista": shares traded for settlement, not options/futures
+# CODBDI "02": shares in round lots (ON, PN, units). Leaves out ETFs (14), real
+# estate funds (12), BDRs, odd lots and rights. Every such share is kept: the
+# market network (app/network) picks the most traded ones.
+ROUND_LOT = "02"
+# ESPECI of a share: ON, PN (PNA, PNB...) or UNT. Round lots also carry a few
+# instruments that are not shares (e.g. IBOV11, "IBO/", tied to the index).
+SHARE_SPECS = ("ON", "PN", "UNT")
 
 
 @dataclass(frozen=True)
@@ -33,6 +40,7 @@ class Quote:
     ticker: str
     trade_date: date
     close: Decimal  # R$ per share
+    volume: Decimal | None = None  # R$ traded in the session (VOLTOT)
 
 
 def annual_url(year: int) -> str:
@@ -48,14 +56,18 @@ def _price(field: str, factor: int) -> Decimal:
     return Decimal(int(field)) / 100 / factor
 
 
-def parse_cotahist(lines: Iterable[str], tickers: set[str]) -> Iterator[Quote]:
-    """Closing prices of `tickers` on the cash market. Other lines are skipped."""
+def parse_cotahist(
+    lines: Iterable[str], tickers: set[str], round_lots: bool = False
+) -> Iterator[Quote]:
+    """Cash-market closes of `tickers` and, with `round_lots`, of every round-lot share."""
     for line in lines:
         # Positions below are B3's 1-based columns minus one.
         if line[0:2] != _QUOTE or line[24:27] != _CASH_MARKET:
             continue
         ticker = line[12:24].strip()
-        if ticker not in tickers:
+        if ticker not in tickers and not (
+            round_lots and line[10:12] == ROUND_LOT and line[39:49].startswith(SHARE_SPECS)
+        ):
             continue
         raw = line[2:10]
         factor = int(line[210:217]) or 1
@@ -63,6 +75,9 @@ def parse_cotahist(lines: Iterable[str], tickers: set[str]) -> Iterator[Quote]:
             ticker=ticker,
             trade_date=date(int(raw[0:4]), int(raw[4:6]), int(raw[6:8])),
             close=_price(line[108:121], factor),
+            volume=Decimal(int(raw_volume)) / 100
+            if (raw_volume := line[170:188]).strip()
+            else None,
         )
 
 

@@ -176,7 +176,7 @@ def test_the_last_allowed_call_can_only_answer(db: Session, weg, monkeypatch):
 
     assert body["llm_calls"] == get_settings().agent_max_llm_calls == 4
     assert provider.model.offered[-1] == ["responder"]
-    assert "responder" in provider.model.offered[0] and len(provider.model.offered[0]) == 6
+    assert "responder" in provider.model.offered[0] and len(provider.model.offered[0]) == 7
     assert body["found"] is False
 
 

@@ -15,7 +15,7 @@ export function UsageBadge() {
       className="hidden items-center gap-2.5 text-xs text-muted sm:flex"
       title={`Chamadas ao Gemini restantes hoje (plano gratuito). Renova em ${formatDateTime(data.resets_at)}.`}
     >
-      <span className="hidden sm:inline">Gemini hoje</span>
+      <span className="hidden xl:inline">Gemini hoje</span>
       <span
         className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-surface sm:block"
         role="meter"

@@ -23,7 +23,7 @@ class AgentFailed(RuntimeError):
 
 class Citation(BaseModel):
     id: str
-    kind: str  # passage, fact, market, impact, calculation
+    kind: str  # passage, fact, market, impact, network, calculation
     data: dict[str, Any]
 
 
@@ -43,6 +43,13 @@ MARKET_DISCLAIMER = (
 IMPACT_DISCLAIMER = (
     "Reação do preço: retorno anormal estimado pelo modelo de mercado (BOVA11), com preços "
     "do COTAHIST da B3. Associação estatística, não prova de causa. Não é recomendação de "
+    "investimento."
+)
+
+
+NETWORK_DISCLAIMER = (
+    "Rede do mercado: correlação dos retornos diários do último ano (preços do COTAHIST da B3, "
+    "Brent da EIA, dólar PTAX do Banco Central). Associação, não causa. Não é recomendação de "
     "investimento."
 )
 
@@ -156,7 +163,11 @@ def _result(
         elapsed_ms=int((time.monotonic() - started) * 1000),
         disclaimers=[
             text
-            for kind, text in (("market", MARKET_DISCLAIMER), ("impact", IMPACT_DISCLAIMER))
+            for kind, text in (
+                ("market", MARKET_DISCLAIMER),
+                ("impact", IMPACT_DISCLAIMER),
+                ("network", NETWORK_DISCLAIMER),
+            )
             if any(registry.sources[i].kind == kind for i in cited)
         ],
     )

@@ -40,7 +40,7 @@ export interface AskResult {
   elapsed_ms: number;
 }
 
-export type CitationKind = "passage" | "fact" | "market" | "impact" | "calculation";
+export type CitationKind = "passage" | "fact" | "market" | "impact" | "network" | "calculation";
 
 export interface AgentCitation {
   id: string;
@@ -211,4 +211,29 @@ export interface CompanyImpact {
     significance_z: number;
   };
   events: ImpactEvent[];
+}
+
+/** GET /network: the market as a graph over the last year of daily returns. */
+export interface NetworkNode {
+  code: string;
+  kind: "stock" | "index" | "macro";
+  covered: boolean;
+  community: number; // 1 = largest; 0 = alone
+  degree: number;
+  betweenness: number;
+  x: number; // 0 to 1
+  y: number;
+  volume: number | null;
+}
+
+export interface MarketNetwork {
+  start: string;
+  end: string;
+  sessions: number;
+  modularity: number;
+  method: { window_sessions: number; top_shares: number; min_presence: number; min_overlap: number; max_daily_move: number };
+  nodes: NetworkNode[];
+  edges: { a: string; b: string; rho: number }[];
+  codes: string[];
+  rho: (number | null)[][];
 }

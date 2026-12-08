@@ -149,7 +149,14 @@ def test_a_split_in_the_window_is_flagged_and_splits_in_estimation_are_skipped()
 
 
 def cotahist_line(
-    ticker: str, day: str, close_cents: int, market: str = "010", factor: int = 1
+    ticker: str,
+    day: str,
+    close_cents: int,
+    market: str = "010",
+    factor: int = 1,
+    bdi: str = "02",
+    spec: str = "ON      NM",
+    volume_cents: int = 10_000_000,
 ) -> str:
     """A quote line in B3's layout: 245 characters, fields at their 1-based columns."""
     line = [" "] * 245
@@ -159,9 +166,12 @@ def cotahist_line(
 
     put(1, "01")
     put(3, day)
+    put(11, bdi)
     put(13, ticker.ljust(12))
     put(25, market)
+    put(40, spec.ljust(10))
     put(109, str(close_cents).zfill(13))
+    put(171, str(volume_cents).zfill(18))
     put(211, str(factor).zfill(7))
     return "".join(line)
 
@@ -177,10 +187,11 @@ def test_parse_cotahist_keeps_wanted_tickers_on_the_cash_market():
         "99COTAHIST.2026BOVESPA 20261204" + " " * 214,  # trailer
     ]
     quotes = list(parse_cotahist(lines, {"PETR4", "BOVA11", "XPTO3"}))
+    volume = Decimal("100000")  # the line builder's default, R$
     assert quotes == [
-        Quote("PETR4", date(2026, 12, 4), Decimal("41.78")),
-        Quote("BOVA11", date(2026, 12, 4), Decimal("167.55")),
-        Quote("XPTO3", date(2026, 12, 4), Decimal("0.25")),
+        Quote("PETR4", date(2026, 12, 4), Decimal("41.78"), volume),
+        Quote("BOVA11", date(2026, 12, 4), Decimal("167.55"), volume),
+        Quote("XPTO3", date(2026, 12, 4), Decimal("0.25"), volume),
     ]
 
 

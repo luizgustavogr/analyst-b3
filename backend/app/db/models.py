@@ -423,17 +423,22 @@ class ForumReport(Base):
 
 
 class DailyPrice(Base):
-    """A session's closing price from B3's COTAHIST files (app/market/cotahist.py).
+    """A daily close: B3 shares from COTAHIST (app/market/cotahist.py) and macro series.
 
-    Only the tickers in scope and the market benchmark are kept. Prices are as
-    traded: not adjusted for payouts or splits (app/impact/study.py handles both).
+    Every round-lot share is kept (the market network ranks them by volume), plus
+    BOVA11 and two macro series under codes no B3 ticker can take (B3 tickers end
+    in digits): BRENT (US$/barrel, EIA) and USDBRL (PTAX, Banco Central), see
+    app/market/macro.py. Share prices are as traded: not adjusted for payouts or
+    splits (app/impact/study.py handles both).
     """
 
     __tablename__ = "daily_prices"
 
     ticker: Mapped[str] = mapped_column(String(12), primary_key=True)
     trade_date: Mapped[date] = mapped_column(primary_key=True)
-    close: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    close: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    # R$ traded in the session (COTAHIST VOLTOT). Null for macro series.
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
 
 
 class Payout(Base):

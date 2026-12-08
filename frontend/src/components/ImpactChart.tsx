@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ImpactPathPoint } from "../api/types";
 import { formatDate } from "../lib/format";
 import { pct } from "../lib/impact";
+import { useWidth } from "../lib/useWidth";
 
 // Plot geometry in CSS pixels. The width follows the container, so labels keep
 // their real size on a phone instead of shrinking with a scaled viewBox.
@@ -9,19 +10,6 @@ const H = 232;
 const M = { top: 22, right: 8, bottom: 30, left: 48 };
 const PLOT_H = H - M.top - M.bottom;
 
-/** The element's width, kept current (640 where ResizeObserver is missing, e.g. tests). */
-function useWidth<T extends Element>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(280, Math.round(entry.contentRect.width))));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
 const STEPS = [0.0025, 0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2];
 
 /** Tick step so the larger side gets at most 3 gridlines. */

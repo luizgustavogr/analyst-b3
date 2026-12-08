@@ -138,8 +138,16 @@ def test_sync_closes_backfills_years_then_reads_daily_files(db: Session):
     petro = add_company(db)
     add_filing(db, petro, "1", "Fato Relevante", date(2026, 3, 10))
     db.commit()
-    lines_2025 = [cotahist_line(t, "20251230", 1000) for t in ("PETR4", BENCHMARK)]
+    lines_2025 = [
+        cotahist_line("PETR4", "20251230", 1000),
+        cotahist_line(BENCHMARK, "20251230", 1000, bdi="14", spec="CI"),
+        cotahist_line("MGLU3", "20251230", 900),  # any round-lot share: kept for the network
+        cotahist_line("IBOV11", "20251230", 750000, spec="IBO/"),  # round lot, not a share
+        cotahist_line("XPML11", "20251230", 10000, bdi="12", spec="CI"),  # a real estate fund
+    ]
     responses = {
+        # The network needs the year before the window: 2024 too.
+        annual_url(2024): cotahist_zip([cotahist_line(BENCHMARK, "20241230", 900, bdi="14")]),
         annual_url(2025): cotahist_zip(lines_2025),
         daily_url(date(2026, 1, 2)): cotahist_zip([cotahist_line("PETR4", "20260102", 1100)]),
         # Dec 31st, Jan 1st (no session) and the other days: 404, nothing to load.
@@ -148,17 +156,36 @@ def test_sync_closes_backfills_years_then_reads_daily_files(db: Session):
 
     loaded = prices.sync_closes(db, fake_b3(responses, requested), date(2026, 1, 6))
 
-    assert loaded == {"years": 1, "days": 1, "rows": 3}
-    assert annual_url(2025) in requested
+    assert loaded == {"years": 2, "days": 1, "rows": 5}
+    stored = set(db.scalars(select(DailyPrice.ticker).distinct()))
+    assert stored == {"PETR4", BENCHMARK, "MGLU3"}
     # Sessions after the last close in the database, weekdays only.
     days = [date(2025, 12, 31)] + [date(2026, 1, d) for d in (1, 2, 5, 6)]
     assert [u for u in requested if "_D" in u] == [daily_url(d) for d in days]
-    assert db.scalar(select(func.count()).select_from(DailyPrice)) == 3
 
-    # Run again: 2025 is complete, so only the days after the last benchmark close.
+    # Run again: both years are complete, so only the days after the last benchmark close.
     requested.clear()
     prices.sync_closes(db, fake_b3(responses, requested), date(2026, 1, 6))
-    assert annual_url(2025) not in requested
+    assert not [u for u in requested if "_A" in u]
+
+
+def test_a_year_loaded_without_volumes_is_read_again(db: Session):
+    """Rows stored before every round-lot share was kept have no volume."""
+    db.add(DailyPrice(ticker=BENCHMARK, trade_date=date(2026, 1, 5), close=Decimal(100)))
+    db.commit()
+    responses = {
+        annual_url(y): cotahist_zip(
+            [cotahist_line(t, f"{y}0105", 1000) for t in (BENCHMARK, "MGLU3")]
+        )
+        for y in (2024, 2025, 2026)
+    }
+    requested: list[str] = []
+
+    prices.sync_closes(db, fake_b3(responses, requested), date(2026, 1, 5))
+
+    assert annual_url(2026) in requested
+    volume = db.scalar(select(DailyPrice.volume).where(DailyPrice.ticker == BENCHMARK))
+    assert volume == Decimal("100000.00")
 
 
 def test_sync_payouts_replaces_history_and_counts_against_the_limit(db: Session, monkeypatch):

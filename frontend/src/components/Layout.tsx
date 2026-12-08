@@ -3,9 +3,9 @@ import { ThemeToggle } from "./ThemeToggle";
 import { UsageBadge } from "./UsageBadge";
 
 // Terminal tabs: the current page is lit in amber with a bar on top; the others
-// light up on hover. The key hint (F1-F5) is decoration, hidden from readers.
+// light up on hover. The key hint (F1-F6) is decoration, hidden from readers.
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `relative flex items-center gap-2 px-1.5 py-3 font-mono text-[0.6875rem] tracking-[0.04em] sm:px-3 sm:text-xs sm:tracking-[0.08em] uppercase transition-colors duration-150 before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:transition-colors before:duration-150 ${
+  `relative flex shrink-0 items-center whitespace-nowrap gap-2 px-1.5 py-3 font-mono text-[0.6875rem] tracking-[0.04em] sm:px-3 sm:text-xs sm:tracking-[0.08em] uppercase transition-colors duration-150 before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:transition-colors before:duration-150 ${
     isActive
       ? "bg-panel text-accent before:bg-accent"
       : "text-muted hover:text-ink before:bg-transparent hover:before:bg-line-strong"
@@ -18,6 +18,7 @@ const TABS = [
   { to: "/perguntas", label: "Perguntas", end: true },
   { to: "/forum", label: "Fórum", end: false },
   { to: "/impacto", label: "Impacto", end: true },
+  { to: "/rede", label: "Rede", end: true },
   { to: "/operacao", label: "Operação", end: true },
 ];
 
@@ -43,7 +44,7 @@ export function Layout() {
                 ANALISTA<span className="text-accent">_</span>B3
               </span>
             </Link>
-            <nav className="flex items-stretch border-x border-line">
+            <nav className="flex min-w-0 items-stretch overflow-x-auto border-x border-line [scrollbar-width:none]">
               {TABS.map((t, i) => (
                 <NavLink
                   key={t.to}
@@ -51,7 +52,7 @@ export function Layout() {
                   end={t.end}
                   className={(state) => `${tab(state)}${"wide" in t ? " max-sm:hidden" : ""}`}
                 >
-                  <span className="hidden text-faint md:inline" aria-hidden>
+                  <span className="hidden text-faint xl:inline" aria-hidden>
                     F{i + 1}
                   </span>
                   {t.label}

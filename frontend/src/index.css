@@ -44,6 +44,10 @@
   /* Abnormal return above / below the model (diverging pair; checked on --panel). */
   --viz-up: #008f95;
   --viz-down: #c4342b;
+  /* Market network communities: the three largest (all-pairs checked; more fold to gray). */
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
   --skeleton: #e4ded1;
 }
 
@@ -74,6 +78,9 @@
     --viz-failed: #ef5a6f;
     --viz-up: #1a9ea6;
     --viz-down: #ef5a6f;
+    --cat-1: #338ced;
+    --cat-2: #e76624;
+    --cat-3: #00a888;
     --skeleton: #141c20;
   }
 }
@@ -103,6 +110,9 @@
   --viz-failed: #ef5a6f;
   --viz-up: #1a9ea6;
   --viz-down: #ef5a6f;
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
   --skeleton: #141c20;
 }
 
