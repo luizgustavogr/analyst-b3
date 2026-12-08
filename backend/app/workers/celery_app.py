@@ -48,7 +48,7 @@ def _dead_letter_queue(name: str) -> Queue:
 celery_app = Celery(
     "analista_b3",
     broker=settings.rabbitmq_url,
-    include=["app.workers.collect", "app.workers.parse", "app.workers.embed"],
+    include=["app.workers.collect", "app.workers.parse", "app.workers.embed", "app.workers.prices"],
 )
 
 celery_app.conf.update(
@@ -81,6 +81,12 @@ celery_app.conf.update(
         "daily-collection": {
             "task": "collect.scheduled_collection",
             "schedule": crontab(hour=7, minute=0),
+        },
+        # B3 publishes each session's COTAHIST in the evening. After the daily
+        # collection, which fills the delivery dates of new filings.
+        "daily-prices": {
+            "task": "collect.sync_prices",
+            "schedule": crontab(hour=7, minute=30),
         },
     },
 )

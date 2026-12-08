@@ -27,7 +27,7 @@ from app.workers.celery_app import celery_app
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "companies, documents, chunks, financial_statements, ingestion_jobs, llm_calls, market_cache,"
-    " client_requests, forum_topics, forum_replies, forum_reports"
+    " client_requests, forum_topics, forum_replies, forum_reports, daily_prices, payouts"
 )
 
 

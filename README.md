@@ -55,11 +55,12 @@ analista-b3/
     │   ├── storage/     # S3-compatible object storage (the PDFs)
     │   ├── parsing/     # PDF -> page Markdown -> chunks (structure-aware)
     │   ├── embedding/   # chunks -> vectors (multilingual-e5-base on ONNX Runtime)
-    │   ├── workers/     # Celery: collection, parsing, embedding
+    │   ├── workers/     # Celery: collection, parsing, embedding, prices
     │   ├── llm/         # LLM interface (Gemini) + free-tier quota guard
     │   ├── rag/         # question -> filters, hybrid search, CVM facts, cited answer
     │   ├── agent/       # LangGraph research agent and its tools
-    │   ├── market/      # market data (dados-b3), off by default
+    │   ├── market/      # market data (dados-b3, off by default) and B3's COTAHIST prices
+    │   ├── impact/      # event study: how the price reacted to each filing
     │   └── eval/        # evaluation harness
     ├── alembic/         # database migrations
     └── tests/
@@ -252,6 +253,8 @@ LangGraph ReAct loop where Gemini picks tools, sees their results and answers by
 - `dados_mercado`: end-of-day price, multiples (P/L, P/VP, EV/EBITDA) and dividends from the
   community [dados-b3](https://github.com/Val7h/dados-b3-mcp) MCP server (no key), behind our own
   interface, trimmed and cached per ticker and day in `market_cache`;
+- `impacto_evento`: how the price reacted to a material fact or earnings release (see below),
+  filtered by date and by words of the title; cited as `I#`;
 - `calculadora`: exact arithmetic (parsed with `ast`, no `eval`).
 
 A typical question costs 2 Gemini calls; the cap is `AGENT_MAX_LLM_CALLS=4`, enforced by structure
@@ -266,6 +269,50 @@ turns it on for themselves (`MARKET_DATA_ENABLED=true`). Never turn it on in a d
 serves other people. With it off, the market tool leaves the agent and everything else keeps working.
 Answers that use market data carry dados-b3's disclaimer (independent project, not affiliated with
 B3 or CVM, not investment advice).
+
+## Price impact of filings (`/impact`)
+
+```bash
+curl localhost:8000/impact/WEGE3
+```
+
+An event study for every material fact and earnings release of a company: did the price move
+more than the market explains? Shown in the **Impacto** tab, as a badge on cited filings and through
+the agent's `impacto_evento` tool. Computed on request from our own tables (no LLM, no quota).
+
+- **Day 0** is the first session on or after the filing reached CVM (IPE's `Data_Entrega`, stored as
+  `documents.delivered_on`). Not the reference date: an earnings release refers to the quarter's
+  last day but becomes public weeks later.
+- **Market model**: 120 sessions, ending 10 before the event, fit the stock's daily returns against
+  BOVA11 (the Ibovespa ETF; indexes are not in COTAHIST). The abnormal return is the actual return
+  minus the model's; the **CAR** sums sessions [-1, +1] (leaks the day before, filings after the close
+  the day after); `z = CAR / (σ·√3)`, significant at |z| ≥ 2.
+- **Prices**: closes from B3's official COTAHIST files (free, no key), kept for the covered tickers
+  and BOVA11 in `daily_prices`. `collect.sync_prices` (daily at 07:30) loads past years once from the
+  yearly files and recent sessions from the daily ones.
+- **Payouts**: COTAHIST prices are not adjusted, and an ex-dividend drop would look like a reaction.
+  With `MARKET_DATA_ENABLED=true`, the same task loads each ticker's payout history from dados-b3
+  (once a day, within its daily limit) into `payouts`, and returns add the payout back on the ex
+  date. Results always say when they need caution: payouts not adjusted, payout history starting
+  after the window (dados-b3 knows ABEV3's only from Dec 2025), a >20% session (likely a split),
+  another filing in the same window, a window not over yet.
+
+It is statistical association, not proof of cause: other news on the same day moves the price too.
+
+After upgrading, fill the delivery dates of filings already collected (re-collect their years) and
+load the prices:
+
+```bash
+curl -X POST localhost:8000/ingest -H "X-Admin-Token: $ADMIN_TOKEN" \
+     -H 'content-type: application/json' -d '{"years": [2025, 2026]}'
+docker compose run --rm dev python -c "from app.workers.prices import sync_prices; print(sync_prices())"
+```
+
+The method comes from the group paper "Impacto de Eventos Exógenos sobre o Mercado Financeiro"
+(CMAC03 – Algoritmos em Grafos, UNIFEI, 2026), whose code by Lucas Arouca is MIT-licensed:
+[euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros](https://github.com/euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros).
+It is reimplemented here with the market model (the paper's code used a constant mean) and payout
+adjustment.
 
 ## Evaluation
 

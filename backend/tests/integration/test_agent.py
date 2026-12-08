@@ -176,7 +176,7 @@ def test_the_last_allowed_call_can_only_answer(db: Session, weg, monkeypatch):
 
     assert body["llm_calls"] == get_settings().agent_max_llm_calls == 4
     assert provider.model.offered[-1] == ["responder"]
-    assert "responder" in provider.model.offered[0] and len(provider.model.offered[0]) == 5
+    assert "responder" in provider.model.offered[0] and len(provider.model.offered[0]) == 6
     assert body["found"] is False
 
 
@@ -406,3 +406,33 @@ def test_stream_reports_quota_exhaustion_as_an_event(db: Session, monkeypatch):
 
     assert name == "error"
     assert data["status"] == 429 and data["retry_after"] > 0
+
+
+def test_impact_tool_cites_the_price_reaction_with_its_warnings(db: Session, monkeypatch):
+    from tests.integration.test_impact import add_company, add_filing, add_prices
+    from tests.test_impact_study import sessions
+
+    petro = add_company(db)
+    days = sessions(200)
+    add_prices(db, days, shock_at=180, shock=-0.08)
+    add_filing(db, petro, "1", "Fato Relevante", days[180])
+    db.commit()
+    provider = use(
+        monkeypatch,
+        [
+            ai(call("impacto_evento", empresa_ou_ticker="Petrobras", assunto="fato relevante")),
+            ai(call("responder", encontrou=True, resposta="Caiu [I1].", ids=["I1"])),
+        ],
+    )
+
+    body = ask("Como a Petrobras reagiu ao último fato relevante?")
+
+    assert "impacto_evento" in provider.model.offered[0]
+    (cited,) = body["citations"]
+    assert cited["kind"] == "impact"
+    assert cited["data"]["ticker"] == "PETR4"
+    assert cited["data"]["significant"] is True
+    assert "payouts_not_adjusted" in cited["data"]["flags"]  # no payout rows in this test
+    result = body["tool_calls"][0]["result"]
+    assert "CAR -" in result and "significativo" in result
+    assert any("não prova de causa" in d for d in body["disclaimers"])

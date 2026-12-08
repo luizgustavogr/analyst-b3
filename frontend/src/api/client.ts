@@ -1,6 +1,7 @@
 import { readAdminToken } from "../lib/adminToken";
 import type {
   AskResult,
+  CompanyImpact,
   CompanySummary,
   ForumPage,
   ForumReply,
@@ -95,6 +96,7 @@ export const api = {
   usage: () => request<Usage>("/usage"),
   summary: () => request<StatusCount[]>("/documents/summary"),
   companies: () => request<CompanySummary[]>("/companies"),
+  impact: (ticker: string) => request<CompanyImpact>(`/impact/${encodeURIComponent(ticker)}`),
   /** With the admin token, failed jobs also carry their error detail. */
   jobs: (token?: string) =>
     request<Job[]>("/jobs?limit=10", token ? { headers: { "X-Admin-Token": token } } : undefined),

@@ -62,6 +62,15 @@ PARSED_DOC_TYPES: set[str] = {
     "Relatório de Análise Gerencial",
 }
 
+# Document types treated as price events by app/impact: material facts and earnings
+# releases. Analyst presentations come out the same day as the release: counting
+# them would repeat the same event.
+IMPACT_DOC_TYPES: set[str] = {
+    "Fato Relevante",
+    "Press-release",
+    "Relatório de Análise Gerencial",
+}
+
 # Structured financial statements loaded from DFP (annual) and ITR (quarterly).
 # DMPL (changes in equity) is left out: it has an extra column dimension
 # (COLUNA_DF) that the long format table doesn't model.

@@ -40,7 +40,7 @@ export interface AskResult {
   elapsed_ms: number;
 }
 
-export type CitationKind = "passage" | "fact" | "market" | "calculation";
+export type CitationKind = "passage" | "fact" | "market" | "impact" | "calculation";
 
 export interface AgentCitation {
   id: string;
@@ -161,4 +161,54 @@ export interface NewTopic {
   body: string;
   nickname: string;
   ticker: string | null;
+}
+
+/** GET /impact/{ticker}: how the price reacted to each material fact and earnings release. */
+export type ImpactFlag =
+  | "corporate_action"
+  | "payouts_not_adjusted"
+  | "payouts_incomplete"
+  | "overlapping_event"
+  | "partial_window";
+
+export interface ImpactPathPoint {
+  offset: number;
+  session: string;
+  abnormal_return: number;
+}
+
+export interface ImpactStudy {
+  day_zero: string;
+  car: number; // 0.031 = +3.1%
+  z: number;
+  significant: boolean;
+  window_sessions: number;
+  beta: number;
+  sigma: number;
+  estimation_sessions: number;
+  flags: ImpactFlag[];
+  path: ImpactPathPoint[];
+}
+
+export interface ImpactEvent {
+  delivered_on: string;
+  documents: { id: number; doc_type: string; title: string | null }[];
+  study: ImpactStudy | null;
+}
+
+export interface CompanyImpact {
+  ticker: string;
+  name: string;
+  benchmark: string;
+  prices_through: string | null;
+  payouts_adjusted: boolean;
+  method: {
+    model: string;
+    event_window: [number, number];
+    path_window: [number, number];
+    estimation_sessions: number;
+    estimation_gap: number;
+    significance_z: number;
+  };
+  events: ImpactEvent[];
 }

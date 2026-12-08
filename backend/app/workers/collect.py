@@ -141,6 +141,7 @@ def register_filings(
             "doc_type": filing.doc_type,
             "title": filing.title,
             "reference_date": filing.reference_date,
+            "delivered_on": filing.delivered_on,
             "version": filing.version,
             "is_latest": latest[filing.source_id],
             "source_url": filing.url,
@@ -152,7 +153,10 @@ def register_filings(
             .values(values)
             .on_conflict_do_update(
                 index_elements=[Document.source, Document.source_id],
-                set_={k: values[k] for k in ("doc_type", "title", "version", "is_latest")},
+                set_={
+                    k: values[k]
+                    for k in ("doc_type", "title", "delivered_on", "version", "is_latest")
+                },
             )
         )
     db.commit()

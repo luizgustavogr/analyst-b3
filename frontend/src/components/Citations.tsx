@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { pdfUrl } from "../api/client";
 import type { AgentCitation, FactCitation, PassageCitation } from "../api/types";
 import { formatDate } from "../lib/format";
+import { FLAG_LABELS, impactLink, pct, signed } from "../lib/impact";
+import type { ImpactFlag } from "../api/types";
+import { Link } from "react-router";
+import { ImpactBadge } from "./ImpactBadge";
 import { cvmUrl } from "../lib/urls";
 
 /** Every source card: an anchor the answer's citation buttons jump to. */
@@ -49,6 +53,7 @@ export function PassageCard({ p }: { p: Omit<PassageCitation, "id"> & { id?: str
           </a>
         )}
       </div>
+      <ImpactBadge ticker={p.ticker} documentId={p.document_id} docType={p.doc_type} />
     </SourceCard>
   );
 }
@@ -107,6 +112,37 @@ function MarketCard({ id, data }: { id: string; data: Record<string, unknown> })
   );
 }
 
+function ImpactCard({ id, data }: { id: string; data: Record<string, unknown> }) {
+  const ticker = String(data.ticker);
+  const docs = (data.documents ?? []) as { doc_type: string; title: string | null }[];
+  const flags = (data.flags ?? []) as ImpactFlag[];
+  const measured = typeof data.car === "number" && typeof data.z === "number";
+  return (
+    <SourceCard id={id}>
+      <div className="pr-10 font-medium text-ink">{ticker} · reação do preço</div>
+      <div className="mt-0.5 pr-10 text-muted">{docs.map((d) => d.title || d.doc_type).join(" · ")}</div>
+      <div className="mt-1 text-faint">
+        entregue em <span className="num">{formatDate(String(data.delivered_on))}</span>
+      </div>
+      {measured ? (
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-4">
+          <span className="num text-2xl font-semibold tracking-tight text-ink">{pct(data.car as number)}</span>
+          <span className="num text-muted">z {signed(data.z as number)}</span>
+          <span className="label">{data.significant ? "significativo" : "dentro do normal"}</span>
+        </div>
+      ) : (
+        <div className="mt-2 text-muted">sem histórico de preços suficiente</div>
+      )}
+      {flags.length > 0 && (
+        <div className="mt-2 text-xs text-warn">Atenção: {flags.map((f) => FLAG_LABELS[f]?.short ?? f).join(", ")}</div>
+      )}
+      <Link className="link mt-3 inline-block font-medium text-accent" to={impactLink(ticker, String(data.delivered_on))}>
+        Ver o gráfico
+      </Link>
+    </SourceCard>
+  );
+}
+
 function CalculationCard({ id, data }: { id: string; data: Record<string, unknown> }) {
   return (
     <SourceCard id={id}>
@@ -133,6 +169,8 @@ export function AgentCitations({ citations }: { citations: AgentCitation[] }) {
             return <FactCard key={c.id} f={{ ...(c.data as unknown as FactCitation), id: c.id }} />;
           case "market":
             return <MarketCard key={c.id} id={c.id} data={c.data} />;
+          case "impact":
+            return <ImpactCard key={c.id} id={c.id} data={c.data} />;
           case "calculation":
             return <CalculationCard key={c.id} id={c.id} data={c.data} />;
         }

@@ -41,6 +41,9 @@
   --viz-searchable: #008f95;
   --viz-progress: #f2a600;
   --viz-failed: #c4342b;
+  /* Abnormal return above / below the model (diverging pair; checked on --panel). */
+  --viz-up: #008f95;
+  --viz-down: #c4342b;
   --skeleton: #e4ded1;
 }
 
@@ -69,6 +72,8 @@
     --viz-searchable: #1a9ea6;
     --viz-progress: #d28e05;
     --viz-failed: #ef5a6f;
+    --viz-up: #1a9ea6;
+    --viz-down: #ef5a6f;
     --skeleton: #141c20;
   }
 }
@@ -96,6 +101,8 @@
   --viz-searchable: #1a9ea6;
   --viz-progress: #d28e05;
   --viz-failed: #ef5a6f;
+  --viz-up: #1a9ea6;
+  --viz-down: #ef5a6f;
   --skeleton: #141c20;
 }
 

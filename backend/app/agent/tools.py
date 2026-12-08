@@ -1,5 +1,5 @@
 """The agent's tools. Every result is recorded in a SourceRegistry under an id
-(P# passages, F# CVM facts, M# market data, C# calculations): the final answer
+(P# passages, F# CVM facts, M# market data, I# price impact, C# calculations): the final answer
 cites those ids and the service keeps only ids that a tool really returned.
 
 Tools never raise into the agent: a failure comes back as text ("ERRO: ...") so
@@ -23,6 +23,9 @@ from app.core.logging import get_logger
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
 from app.db.session import SessionLocal
+from app.impact.query import FLAG_TEXT, parse_period, pct, select_events
+from app.impact.service import company_impact
+from app.impact.study import EVENT_WINDOW
 from app.market.provider import MarketDataError
 from app.market.service import SCOPED_TICKERS, get_market_data
 from app.rag.facts import find_facts
@@ -99,6 +102,20 @@ class MarketArgs(BaseModel):
     tipo: Literal["cotacao", "multiplos", "dividendos"] = Field(
         description="cotacao: último fechamento e até 30 pregões; multiplos: P/L, P/VP, "
         "EV/EBITDA; dividendos: dividend yield 12 meses e pagamentos"
+    )
+
+
+class ImpactArgs(BaseModel):
+    empresa_ou_ticker: str = Field(description="ex.: 'Vale' ou 'VALE3'")
+    data: str | None = Field(
+        default=None,
+        description='dia, mês ou ano do evento: "2026-03-31", "03/2026", "2026"; vazio = recentes',
+    )
+    assunto: str | None = Field(
+        default=None, description='palavras do título, ex.: "bloqueio de recursos", "1T26"'
+    )
+    apenas_significativos: bool = Field(
+        default=False, description="true = só eventos com reação estatisticamente significativa"
     )
 
 
@@ -226,6 +243,73 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             f"{json.dumps(market.data, ensure_ascii=False)}"
         )
 
+    def impacto_evento(
+        empresa_ou_ticker: str,
+        data: str | None = None,
+        assunto: str | None = None,
+        apenas_significativos: bool = False,
+    ) -> str:
+        ticker = _quote_ticker(empresa_ou_ticker)
+        if ticker is None:
+            return f"ERRO: {empresa_ou_ticker!r} não é uma empresa ou ticker coberto"
+        period = parse_period(data) if data else None
+        if data and period is None:
+            return f"ERRO: data {data!r} inválida; use AAAA-MM-DD, MM/AAAA ou AAAA"
+        with SessionLocal() as session:
+            impact = company_impact(session, ticker)
+        if impact is None or impact.prices_through is None:
+            return f"ERRO: sem preços de {ticker} para medir o impacto"
+        events = select_events(impact.events, period, assunto, apenas_significativos)
+        if not events:
+            return "Nenhum fato relevante ou divulgação de resultado com esses filtros."
+        first, last = EVENT_WINDOW
+        # The method note goes last: the trace keeps only a result's first characters.
+        method = (
+            f"Retorno anormal = retorno da ação (com proventos) menos o esperado pelo modelo de "
+            f"mercado contra {impact.benchmark}; CAR soma os pregões [{first:+d}, {last:+d}] em "
+            f"torno do dia 0 (1º pregão a partir da entrega à CVM). |z| >= 2 = significativo. "
+            f"É associação estatística, não prova de causa. Preços até "
+            f"{impact.prices_through:%d/%m/%Y}."
+        )
+        lines = []
+        for e in events:
+            docs = "; ".join(f"{d.doc_type}: {d.title or ''}".strip() for d in e.documents)
+            s = e.study
+            data_out: dict[str, Any] = {
+                "ticker": ticker,
+                "delivered_on": e.delivered_on,
+                "documents": [
+                    {"id": d.id, "doc_type": d.doc_type, "title": d.title} for d in e.documents
+                ],
+                "benchmark": impact.benchmark,
+            }
+            if s is None:
+                iid = registry.add("I", "impact", data_out)
+                lines.append(
+                    f"[{iid}] {ticker} | entregue em {e.delivered_on:%d/%m/%Y} | {docs} | "
+                    "sem histórico de preços suficiente para medir"
+                )
+                continue
+            data_out |= {
+                "day_zero": s.day_zero,
+                "car": s.car,
+                "z": s.z,
+                "significant": s.significant,
+                "window": [first, last],
+                "beta": s.beta,
+                "flags": [f.value for f in s.flags],
+            }
+            iid = registry.add("I", "impact", data_out)
+            warnings = "; ".join(FLAG_TEXT[f] for f in s.flags)
+            lines.append(
+                f"[{iid}] {ticker} | entregue em {e.delivered_on:%d/%m/%Y} (dia 0: "
+                f"{s.day_zero:%d/%m/%Y}) | {docs} | CAR {pct(s.car)} | z {s.z:+.2f}"
+                + f" | {'significativo' if s.significant else 'não significativo'}"
+                + f" | beta {s.beta:.2f}"
+                + (f" | avisos: {warnings}" if warnings else "")
+            )
+        return "\n".join([*lines, method])
+
     def calculadora(expressao: str) -> str:
         try:
             value = calculate(expressao)
@@ -298,6 +382,12 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             f"empresa e período. Métricas disponíveis: {metric_list}.",
         ),
         *market,
+        tool(
+            impacto_evento,
+            ImpactArgs,
+            "Como o preço da ação reagiu a fatos relevantes e divulgações de resultado: "
+            "retorno anormal acumulado (CAR) e teste z, com preços oficiais da B3 (COTAHIST).",
+        ),
         tool(
             calculadora,
             CalcArgs,
