@@ -6,6 +6,8 @@ const TOOL_LABELS: Record<string, string> = {
   dados_mercado: "Consultando dados de mercado",
   impacto_evento: "Medindo a reação do preço",
   rede_mercado: "Consultando a rede do mercado",
+  caminho_contagio: "Traçando o caminho de contágio",
+  evento_macro: "Medindo a reação a eventos macro",
   calculadora: "Calculando",
 };
 
@@ -21,6 +23,8 @@ export function describeArgs(tool: string, args: Record<string, unknown>): strin
     const others = Array.isArray(args.comparar_com) ? args.comparar_com.join(", ") : "";
     return [args.ativo, others && `vs ${others}`].filter(Boolean).join(" · ");
   }
+  if (tool === "caminho_contagio") return `${args.origem} → ${args.destino}`;
+  if (tool === "evento_macro") return [args.tipo, args.data, args.ativo].filter(Boolean).join(" · ") || "recentes";
   if (tool === "metricas_cvm") {
     const metrics = Array.isArray(args.metricas) ? args.metricas.join(", ") : "";
     return [args.empresa, metrics, args.periodo].filter(Boolean).join(" · ");

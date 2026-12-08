@@ -3,9 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MarketNetwork } from "../api/types";
+import type { MacroEvents, MarketNetwork } from "../api/types";
 import { AnswerText } from "../components/AnswerText";
-import { communities, communityColor, ranked, rhoText, treeLinks } from "../lib/network";
+import { communities, communityColor, ranked, rhoText, treeLinks, treePath } from "../lib/network";
 import { NetworkPage } from "../pages/NetworkPage";
 
 const codes = ["PETR4", "PRIO3", "BRENT", "BOVA11", "ITUB4", "BBDC4", "USDBRL", "VALE3"];
@@ -68,9 +68,65 @@ const network: MarketNetwork = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const reaction = (code: string, car: number, significant: boolean) => ({
+  code,
+  car,
+  z: significant ? Math.sign(car) * 3 : 0.4,
+  significant,
+  flags: [],
+});
+
+const events: MacroEvents = {
+  start: "2025-12-01",
+  end: "2026-12-07",
+  news_days: 0,
+  method: {
+    model: "constant mean",
+    event_window: [-1, 1],
+    estimation_sessions: 120,
+    estimation_gap: 10,
+    significance_z: 2,
+    shock_sigmas: 3,
+    shock_lookback: 120,
+    news_sigmas: 3,
+    news_lookback: 60,
+  },
+  events: [
+    {
+      id: "copom-282",
+      kind: "copom",
+      day: "2026-11-04",
+      effective_on: "2026-11-05",
+      title: "Copom (282ª reunião): Copom mantém a taxa Selic em 13,75% a.a.",
+      size: null,
+      urls: [],
+      overlaps: [],
+      reactions: [reaction("ITUB4", 0.004, false), reaction("BOVA11", 0.002, false)],
+    },
+    {
+      id: "oil-2026-03-09",
+      kind: "oil",
+      day: "2026-03-09",
+      effective_on: "2026-03-09",
+      title: "Petróleo Brent −9,8% no dia",
+      size: -0.098,
+      urls: [],
+      overlaps: [],
+      reactions: [
+        reaction("PETR4", -0.071, true),
+        reaction("PRIO3", -0.093, true),
+        reaction("ITUB4", -0.004, false),
+        reaction("BOVA11", -0.012, false),
+      ],
+    },
+  ],
+};
+
 function stubNetwork(body: unknown = network, status = 200) {
-  const fetch = vi.fn(
-    async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
+  const fetch = vi.fn(async (url: string) =>
+    url === "/api/events"
+      ? new Response(JSON.stringify(events), { headers: { "Content-Type": "application/json" } })
+      : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
   );
   vi.stubGlobal("fetch", fetch);
   return fetch;
@@ -159,6 +215,59 @@ describe("Rede page", () => {
   });
 });
 
+describe("contagion path", () => {
+  it("walks the tree from Brent to a bank through the index", () => {
+    expect(treePath(network, "BRENT", "ITUB4")).toEqual(["BRENT", "PETR4", "BOVA11", "ITUB4"]);
+    expect(treePath(network, "ITUB4", "ITUB4")).toBeNull();
+  });
+
+  it("highlights the path and names its weakest link", async () => {
+    stubNetwork();
+    renderAt("/rede?ativo=ITUB4", <NetworkPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Brent" }));
+
+    expect(screen.getByTestId("where")).toHaveTextContent("de=BRENT");
+    const chain = screen.getByRole("list", { name: "Caminho" });
+    expect(within(chain).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "BRENT",
+      "→+0,46→PETR4",
+      "→+0,40→IBOV",
+      "→+0,71→ITUB4",
+    ]);
+    expect(screen.getByText("Elo mais fraco").nextSibling).toHaveTextContent("PETR4–IBOV +0,40");
+    const graph = screen.getByRole("group", { name: /Árvore geradora mínima/ });
+    expect(graph.querySelectorAll("line[data-path]")).toHaveLength(3);
+  });
+});
+
+describe("macro events on the network", () => {
+  it("lists the events and paints the graph by the chosen one", async () => {
+    stubNetwork();
+    renderAt("/rede?ativo=PRIO3", <NetworkPage />);
+
+    const oil = await screen.findByRole("button", { name: /Petróleo Brent −9,8% no dia/ });
+    expect(oil).toHaveTextContent("2/3"); // PETR4 and PRIO3 of the 3 measured shares
+    await userEvent.click(oil);
+
+    expect(screen.getByTestId("where")).toHaveTextContent("evento=oil-2026-03-09");
+    expect(screen.getByText("caiu além do normal")).toBeInTheDocument();
+    const graph = screen.getByRole("group", { name: /Árvore geradora mínima/ });
+    expect(within(graph).getByRole("button", { name: /^PRIO3, reação −9,30%/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /PRIO3 −9,30%/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "fechar evento" }));
+    expect(screen.getByTestId("where")).not.toHaveTextContent("evento=");
+  });
+
+  it("filters by kind", async () => {
+    stubNetwork();
+    renderAt("/rede", <NetworkPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Copom" }));
+    expect(screen.queryByRole("button", { name: /Petróleo Brent/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Copom mantém/ })).toBeInTheDocument();
+  });
+});
+
 describe("agent network citation", () => {
   it("shows the correlations and links to the network", async () => {
     const { AgentCitations } = await import("../components/Citations");
@@ -189,8 +298,55 @@ describe("agent network citation", () => {
     expect(screen.getByRole("link", { name: "Ver na rede" })).toHaveAttribute("href", "/rede?ativo=PETR4");
   });
 
-  it("turns the R and I markers into buttons", () => {
-    render(<AnswerText text="Anda com o Brent [R1] e caiu [I1]." ids={new Set(["R1", "I1"])} />);
+  it("shows a contagion path and a macro event", async () => {
+    const { AgentCitations } = await import("../components/Citations");
+    renderAt(
+      "/perguntas",
+      <ul>
+        <AgentCitations
+          citations={[
+            {
+              id: "R1",
+              kind: "path",
+              data: {
+                source: "BRENT",
+                target: "ITUB4",
+                path: ["BRENT", "PETR4", "BOVA11", "ITUB4"],
+                hops: [
+                  { a: "BRENT", b: "PETR4", rho: 0.46 },
+                  { a: "PETR4", b: "BOVA11", rho: 0.4 },
+                  { a: "BOVA11", b: "ITUB4", rho: 0.71 },
+                ],
+                direct_rho: 0.1,
+              },
+            },
+            {
+              id: "E1",
+              kind: "macro",
+              data: {
+                id: "oil-2026-03-09",
+                kind: "oil",
+                title: "Petróleo Brent −9,8% no dia",
+                day: "2026-03-09",
+                asset: "PRIO3",
+                reaction: { car: -0.093, z: -3.1, significant: true },
+                index: { car: -0.012, z: -0.5, significant: false },
+              },
+            },
+          ]}
+        />
+      </ul>,
+    );
+    expect(screen.getByText("BRENT → ITUB4 · caminho de contágio")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Ver na rede" });
+    expect(links[0]).toHaveAttribute("href", "/rede?ativo=ITUB4&de=BRENT");
+    expect(screen.getByText("−9,30%")).toBeInTheDocument();
+    expect(links[1]).toHaveAttribute("href", "/rede?evento=oil-2026-03-09&ativo=PRIO3");
+  });
+
+  it("turns the R, I and E markers into buttons", () => {
+    render(<AnswerText text="Anda com o Brent [R1], caiu [I1] e [E1]." ids={new Set(["R1", "I1", "E1"])} />);
+    expect(screen.getByRole("button", { name: "Ver fonte E1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver fonte R1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver fonte I1" })).toBeInTheDocument();
   });

@@ -23,7 +23,7 @@ class AgentFailed(RuntimeError):
 
 class Citation(BaseModel):
     id: str
-    kind: str  # passage, fact, market, impact, network, calculation
+    kind: str  # passage, fact, market, impact, network, path, macro, calculation
     data: dict[str, Any]
 
 
@@ -51,6 +51,11 @@ NETWORK_DISCLAIMER = (
     "Rede do mercado: correlação dos retornos diários do último ano (preços do COTAHIST da B3, "
     "Brent da EIA, dólar PTAX do Banco Central). Associação, não causa. Não é recomendação de "
     "investimento."
+)
+EVENTS_DISCLAIMER = (
+    "Eventos macro: reuniões do Copom (Banco Central), choques do Brent (EIA) e do dólar "
+    "(PTAX) e picos de notícias sobre o Brasil (GDELT); reação medida pelo retorno além da "
+    "média do próprio ativo. Associação, não causa. Não é recomendação de investimento."
 )
 
 
@@ -163,11 +168,12 @@ def _result(
         elapsed_ms=int((time.monotonic() - started) * 1000),
         disclaimers=[
             text
-            for kind, text in (
-                ("market", MARKET_DISCLAIMER),
-                ("impact", IMPACT_DISCLAIMER),
-                ("network", NETWORK_DISCLAIMER),
+            for kinds, text in (
+                (("market",), MARKET_DISCLAIMER),
+                (("impact",), IMPACT_DISCLAIMER),
+                (("network", "path"), NETWORK_DISCLAIMER),  # a path is read from the network
+                (("macro",), EVENTS_DISCLAIMER),
             )
-            if any(registry.sources[i].kind == kind for i in cited)
+            if any(registry.sources[i].kind in kinds for i in cited)
         ],
     )

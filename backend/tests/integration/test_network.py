@@ -23,11 +23,14 @@ def fresh_cache():
     service._cache.clear()
 
 
-def add_market(db: Session, days: list[date]) -> None:
-    """Oil names follow Brent, banks follow the index; a small cap barely trades."""
+def add_market(db: Session, days: list[date], oil_shock_at: int | None = None) -> None:
+    """Oil names follow Brent, banks follow the index; a small cap barely trades.
+    oil_shock_at: a session where oil falls 15%, and the oil names with it."""
     rng = np.random.default_rng(5)
     n = len(days)
     index, oil = rng.normal(0, 0.01, n), rng.normal(0, 0.015, n)
+    if oil_shock_at is not None:
+        oil[oil_shock_at] = -0.15
     series = {
         "BOVA11": index,
         "BRENT": oil,
@@ -122,3 +125,66 @@ def test_agent_tool_compares_an_asset_with_brent_and_the_index(db: Session, monk
     result = body["tool_calls"][0]["result"]
     assert result.startswith("[R1] PETR4")
     assert any("Associação, não causa" in d for d in body["disclaimers"])
+
+
+def test_agent_tool_follows_the_tree_from_brent_to_a_bank(db: Session, monkeypatch):
+    from tests.integration.test_agent import ai, ask, call, use
+
+    add_market(db, sessions(260))
+    use(
+        monkeypatch,
+        [
+            ai(call("caminho_contagio", origem="petróleo", destino="Itaú")),
+            ai(call("responder", encontrou=True, resposta="Passa pelo Ibovespa [R1].", ids=["R1"])),
+        ],
+    )
+
+    body = ask("Como um choque no petróleo chega ao Itaú?")
+
+    (cited,) = body["citations"]
+    assert cited["kind"] == "path"
+    data = cited["data"]
+    assert data["path"][0] == "BRENT" and data["path"][-1] == "ITUB4"
+    assert "BOVA11" in data["path"]  # oil reaches the banks through the market
+    assert [h["a"] for h in data["hops"]] == data["path"][:-1]
+    assert data["weakest"]["rho"] == min(h["rho"] for h in data["hops"])
+    assert body["tool_calls"][0]["result"].startswith("[R1] caminho na árvore (MST) de Brent")
+    assert any("Associação, não causa" in d for d in body["disclaimers"])
+
+
+def test_agent_tool_says_when_an_end_is_not_in_the_network(db: Session, monkeypatch):
+    from tests.integration.test_agent import ai, ask, call, use
+
+    add_market(db, sessions(260))
+    use(
+        monkeypatch,
+        [
+            ai(call("caminho_contagio", origem="Brent", destino="Magalu")),
+            ai(call("responder", encontrou=False, resposta="Não está na rede.", ids=[])),
+        ],
+    )
+
+    body = ask("Como o petróleo chega à Magalu?")
+
+    assert body["tool_calls"][0]["result"] == "ERRO: fora da rede: 'Magalu'"
+
+
+def test_a_network_view_and_a_path_in_one_answer_get_different_ids(db: Session, monkeypatch):
+    from tests.integration.test_agent import ai, ask, call, use
+
+    add_market(db, sessions(260))
+    use(
+        monkeypatch,
+        [
+            ai(
+                call("rede_mercado", ativo="ITUB4"),
+                call("caminho_contagio", origem="Brent", destino="ITUB4"),
+            ),
+            ai(call("responder", encontrou=True, resposta="Ver [R1] e [R2].", ids=["R1", "R2"])),
+        ],
+    )
+
+    body = ask("Como o petróleo chega ao Itaú?")
+
+    kinds = {c["id"]: c["kind"] for c in body["citations"]}
+    assert sorted(kinds.values()) == ["network", "path"] and set(kinds) == {"R1", "R2"}

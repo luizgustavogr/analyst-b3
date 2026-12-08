@@ -8,6 +8,7 @@ from typing import Any
 from app.cvm.scope import COMPANIES
 from app.market.cotahist import BENCHMARK
 from app.market.macro import BRENT, USDBRL
+from app.network.graph import tree_path
 from app.network.service import MarketNetwork
 
 LABELS = {BENCHMARK: "Ibovespa (BOVA11)", BRENT: "Brent", USDBRL: "dólar (PTAX)"}
@@ -108,5 +109,39 @@ def describe(code: str, market: MarketNetwork, compare: list[str] | None = None)
             "betweenness": node.betweenness,
             "betweenness_rank": rank,
             "nodes": len(net.nodes),
+        },
+    )
+
+
+def contagion(source: str, target: str, market: MarketNetwork) -> AssetView | None:
+    """The tree path from source to target, hop by hop; None if they are not linked."""
+    net = market.network
+    hops = tree_path(net, source, target)
+    if not hops:
+        return None
+    weakest = min(hops, key=lambda h: h.rho)
+    direct = net.correlations[source].get(target)
+    chain = " → ".join([label(source), *(label(h.b) for h in hops)])
+    links = "; ".join(f"{label(h.a)}–{label(h.b)} {num(h.rho)}" for h in hops)
+    text = (
+        f"caminho na árvore (MST) de {label(source)} até {label(target)}, correlação diária de "
+        f"{market.start:%d/%m/%Y} a {market.end:%d/%m/%Y}: {chain} | {len(hops)} "
+        f"{'salto' if len(hops) == 1 else 'saltos'} | ligações: {links} | elo mais fraco: "
+        f"{label(weakest.a)}–{label(weakest.b)} {num(weakest.rho)} | correlação direta "
+        f"{label(source)}–{label(target)}: "
+        + (num(direct) if direct is not None else "sem dados suficientes")
+    )
+    return AssetView(
+        code=source,
+        text=text,
+        data={
+            "source": source,
+            "target": target,
+            "start": market.start,
+            "end": market.end,
+            "path": [source, *(h.b for h in hops)],
+            "hops": [{"a": h.a, "b": h.b, "rho": h.rho} for h in hops],
+            "weakest": {"a": weakest.a, "b": weakest.b, "rho": weakest.rho},
+            "direct_rho": direct,
         },
     )

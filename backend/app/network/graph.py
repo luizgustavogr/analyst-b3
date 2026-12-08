@@ -11,6 +11,10 @@
   groups come from every pair, not only from the tree's links.
 - Centrality: degree and betweenness on the tree. A hub is what most paths pass
   through: the asset the rest of the market moves around.
+- Contagion path: Dijkstra on the tree (distance as weight). In a tree the path
+  is unique; on the complete graph a metric distance always picks the direct
+  link, so the tree is where a path says something: the chain of strongest
+  links between two assets.
 - Layout: radial, from the most central asset outward. Each branch gets an angle
   in proportion to its leaves and each hop moves one ring out, so the tree is
   drawn without crossings and the same data always gives the same drawing.
@@ -185,3 +189,23 @@ def build_network(codes: list[str], returns: np.ndarray) -> Network:
         for a, b, d in sorted(tree.edges(data=True), key=lambda e: e[2]["distance"])
     ]
     return Network(nodes=nodes, edges=edges, correlations=correlations, modularity=modularity)
+
+
+def tree_path(network: Network, source: str, target: str) -> list[Edge]:
+    """The links from source to target along the minimum spanning tree, in order.
+
+    Each Edge is oriented along the walk (a -> b). Empty when source == target or
+    when the two are in different components (an asset without correlations).
+    """
+    tree = nx.Graph()
+    tree.add_nodes_from(n.code for n in network.nodes)
+    for e in network.edges:
+        tree.add_edge(e.a, e.b, distance=e.distance, rho=e.rho)
+    try:
+        codes = nx.dijkstra_path(tree, source, target, weight="distance")
+    except (nx.NetworkXNoPath, nx.NodeNotFound):
+        return []
+    return [
+        Edge(a=a, b=b, rho=tree[a][b]["rho"], distance=tree[a][b]["distance"])
+        for a, b in zip(codes, codes[1:], strict=False)
+    ]

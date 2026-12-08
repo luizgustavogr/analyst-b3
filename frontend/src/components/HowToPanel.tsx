@@ -53,6 +53,7 @@ const STEPS = [
       <>
         Cada número vem com uma marca: <Tag>F1</Tag> número das demonstrações, <Tag>P1</Tag> trecho de documento
         (abre o PDF na página), <Tag>M1</Tag> cotação, <Tag>I1</Tag> reação do preço, <Tag>R1</Tag> rede do mercado,
+        <Tag>E1</Tag> evento macro,
         <Tag>C1</Tag> cálculo. Clique na marca para ver a fonte.
       </>
     ),

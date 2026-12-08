@@ -40,7 +40,7 @@ export interface AskResult {
   elapsed_ms: number;
 }
 
-export type CitationKind = "passage" | "fact" | "market" | "impact" | "network" | "calculation";
+export type CitationKind = "passage" | "fact" | "market" | "impact" | "network" | "path" | "macro" | "calculation";
 
 export interface AgentCitation {
   id: string;
@@ -236,4 +236,44 @@ export interface MarketNetwork {
   edges: { a: string; b: string; rho: number }[];
   codes: string[];
   rho: (number | null)[][];
+}
+
+export type MacroEventKind = "copom" | "oil" | "dollar" | "news";
+
+export interface EventReaction {
+  code: string;
+  car: number;
+  z: number;
+  significant: boolean;
+  flags: ("corporate_action" | "partial_window")[];
+}
+
+export interface MacroEvent {
+  id: string;
+  kind: MacroEventKind;
+  day: string;
+  effective_on: string;
+  title: string;
+  size: number | null;
+  urls: string[];
+  overlaps: string[];
+  reactions: EventReaction[];
+}
+
+export interface MacroEvents {
+  start: string;
+  end: string;
+  news_days: number;
+  method: {
+    model: string;
+    event_window: [number, number];
+    estimation_sessions: number;
+    estimation_gap: number;
+    significance_z: number;
+    shock_sigmas: number;
+    shock_lookback: number;
+    news_sigmas: number;
+    news_lookback: number;
+  };
+  events: MacroEvent[];
 }

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { jumpToCitation } from "../lib/citations";
 
-const MARKER = /\[([PFMCIR]\d+)\]/g;
+const MARKER = /\[([PFMCIRE]\d+)\]/g;
 
 /**
  * The answer with each citation marker ([F1], [P2]...) turned into a button that

@@ -3,7 +3,9 @@ import { pdfUrl } from "../api/client";
 import type { AgentCitation, FactCitation, PassageCitation } from "../api/types";
 import { formatDate } from "../lib/format";
 import { FLAG_LABELS, impactLink, pct, signed } from "../lib/impact";
+import { eventLink, KIND_LABELS } from "../lib/events";
 import { networkLink, nodeLabel, rhoText } from "../lib/network";
+import type { MacroEventKind } from "../api/types";
 import type { ImpactFlag } from "../api/types";
 import { Link } from "react-router";
 import { ImpactBadge } from "./ImpactBadge";
@@ -169,6 +171,71 @@ function NetworkCard({ id, data }: { id: string; data: Record<string, unknown> }
   );
 }
 
+function PathCard({ id, data }: { id: string; data: Record<string, unknown> }) {
+  const path = (data.path ?? []) as string[];
+  const hops = (data.hops ?? []) as { a: string; b: string; rho: number }[];
+  const source = String(data.source);
+  const target = String(data.target);
+  return (
+    <SourceCard id={id}>
+      <div className="pr-10 font-medium text-ink">
+        {nodeLabel(source)} → {nodeLabel(target)} · caminho de contágio
+      </div>
+      <div className="mt-2 font-mono text-xs text-ink">
+        {path.map((c, i) => (
+          <span key={c}>
+            {i > 0 && <span className="num text-faint"> →{rhoText(hops[i - 1]?.rho)}→ </span>}
+            {nodeLabel(c)}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 text-faint">
+        correlação direta <span className="num">{rhoText(data.direct_rho as number | null)}</span>
+      </div>
+      <Link className="link mt-3 inline-block font-medium text-accent" to={`${networkLink(target)}&de=${encodeURIComponent(source)}`}>
+        Ver na rede
+      </Link>
+    </SourceCard>
+  );
+}
+
+function MacroCard({ id, data }: { id: string; data: Record<string, unknown> }) {
+  const reaction = data.reaction as { car: number; z: number; significant: boolean } | null;
+  const index = data.index as { car: number; z: number } | null;
+  const asset = data.asset as string | null;
+  return (
+    <SourceCard id={id}>
+      <div className="pr-10 font-medium text-ink">
+        {KIND_LABELS[data.kind as MacroEventKind] ?? String(data.kind)} · evento macro
+      </div>
+      <div className="mt-0.5 pr-10 text-muted">{String(data.title)}</div>
+      <div className="mt-1 text-faint">
+        em <span className="num">{formatDate(String(data.day))}</span>
+      </div>
+      {reaction && asset ? (
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-4">
+          <span className="num text-2xl font-semibold tracking-tight text-ink">{pct(reaction.car)}</span>
+          <span className="num text-muted">
+            {nodeLabel(asset)} · z {signed(reaction.z)}
+          </span>
+          <span className="label">{reaction.significant ? "significativo" : "dentro do normal"}</span>
+        </div>
+      ) : (
+        <div className="mt-2 text-muted">
+          <span className="num">
+            {String(data.significant)} de {String(data.measured)}
+          </span>{" "}
+          ações com reação significativa
+        </div>
+      )}
+      {index && <div className="num mt-1 text-xs text-faint">Ibovespa {pct(index.car)}</div>}
+      <Link className="link mt-3 inline-block font-medium text-accent" to={eventLink(String(data.id), asset ?? undefined)}>
+        Ver na rede
+      </Link>
+    </SourceCard>
+  );
+}
+
 function CalculationCard({ id, data }: { id: string; data: Record<string, unknown> }) {
   return (
     <SourceCard id={id}>
@@ -199,6 +266,10 @@ export function AgentCitations({ citations }: { citations: AgentCitation[] }) {
             return <ImpactCard key={c.id} id={c.id} data={c.data} />;
           case "network":
             return <NetworkCard key={c.id} id={c.id} data={c.data} />;
+          case "path":
+            return <PathCard key={c.id} id={c.id} data={c.data} />;
+          case "macro":
+            return <MacroCard key={c.id} id={c.id} data={c.data} />;
           case "calculation":
             return <CalculationCard key={c.id} id={c.id} data={c.data} />;
         }

@@ -15,6 +15,7 @@ from app.network.graph import (
     correlation_matrix,
     mantegna_distance,
     radial_layout,
+    tree_path,
 )
 from app.network.query import resolve
 
@@ -69,6 +70,20 @@ def test_layout_is_the_same_on_every_call():
     first = build_network(codes, returns)
     again = build_network(codes, returns)
     assert [(n.x, n.y) for n in first.nodes] == [(n.x, n.y) for n in again.nodes]
+
+
+def test_tree_path_crosses_the_bridge_between_blocks():
+    codes, returns = two_blocks()
+    net = build_network(codes, returns)
+    bridge = next(e for e in net.edges if e.a[0] != e.b[0])
+
+    hops = tree_path(net, "A1", "B3")
+
+    assert hops[0].a == "A1" and hops[-1].b == "B3"
+    assert all(x.b == y.a for x, y in zip(hops, hops[1:], strict=False))  # a walk
+    assert {bridge.a, bridge.b} <= {h.a for h in hops} | {h.b for h in hops}
+    assert tree_path(net, "A1", "A1") == []
+    assert tree_path(net, "A1", "NOPE") == []
 
 
 def test_radial_layout_puts_the_center_in_the_middle_and_rings_by_hops():
