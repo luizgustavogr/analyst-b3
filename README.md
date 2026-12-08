@@ -311,12 +311,6 @@ curl -X POST localhost:8000/ingest -H "X-Admin-Token: $ADMIN_TOKEN" \
 docker compose run --rm dev python -c "from app.workers.prices import sync_prices; print(sync_prices())"
 ```
 
-The method comes from the group paper "Impacto de Eventos Exógenos sobre o Mercado Financeiro"
-(CMAC03 – Algoritmos em Grafos, UNIFEI, 2026), whose code by Lucas Arouca is MIT-licensed:
-[euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros](https://github.com/euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros).
-It is reimplemented here with the market model (the paper's code used a constant mean) and payout
-adjustment.
-
 ## Market network (`/network`)
 
 ```bash

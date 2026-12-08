@@ -142,8 +142,7 @@ function Method({ impact }: { impact: CompanyImpact }) {
         </p>
         <p>
           É associação estatística, não prova de causa: outra notícia no mesmo dia também mexe no preço. Preços oficiais do COTAHIST
-          da B3{impact.payouts_adjusted ? "; proventos do dados-b3" : ""}. Método adaptado do trabalho “Impacto de Eventos Exógenos
-          sobre o Mercado Financeiro” (UNIFEI, 2026).
+          da B3{impact.payouts_adjusted ? "; proventos do dados-b3" : ""}.
         </p>
       </div>
     </details>
