@@ -1,9 +1,7 @@
 """Event study: did the price react to a filing more than the market explains?
 
 Method from the group paper "Impacto de Eventos Exógenos sobre o Mercado
-Financeiro" (CMAC03, UNIFEI 2026; code by Lucas Arouca, MIT license:
-https://github.com/euarouca/Impacto-de-Eventos-Exogenos-sobre-o-Mercado-Financeiros),
-reimplemented here with two changes:
+Financeiro" (CMAC03, UNIFEI 2026), reimplemented here with two changes:
 - Market model instead of the paper code's constant mean: the expected return
   depends on the market's return that day (benchmark: BOVA11), so a filing on a
   day the whole market fell is not read as bad news for the company.
