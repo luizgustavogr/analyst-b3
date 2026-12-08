@@ -308,10 +308,6 @@ curl -X POST localhost:8000/ingest -H "X-Admin-Token: $ADMIN_TOKEN" \
 docker compose run --rm dev python -c "from app.workers.prices import sync_prices; print(sync_prices())"
 ```
 
-The method comes from the group paper "Impacto de Eventos Exógenos sobre o Mercado Financeiro"
-(CMAC03 – Algoritmos em Grafos, UNIFEI, 2026). It is reimplemented here with the market model (the paper's code used a constant mean) and payout
-adjustment.
-
 ## Evaluation
 
 30 labeled questions ([`backend/eval/questions.yaml`](backend/eval/questions.yaml)), scored layer

@@ -1,10 +1,8 @@
 """Event study: did the price react to a filing more than the market explains?
 
-Method from the group paper "Impacto de Eventos Exógenos sobre o Mercado
-Financeiro" (CMAC03, UNIFEI 2026), reimplemented here with two changes:
-- Market model instead of the paper code's constant mean: the expected return
-  depends on the market's return that day (benchmark: BOVA11), so a filing on a
-  day the whole market fell is not read as bad news for the company.
+- Market model: the expected return depends on the market's return that day
+  (benchmark: BOVA11), so a filing on a day the whole market fell is not read
+  as bad news for the company.
 - Returns include cash payouts: on the ex date the price drops by about the
   payout, which is not a reaction to anything.
 
@@ -27,7 +25,7 @@ PATH_WINDOW = (-5, 10)  # sessions shown day by day
 ESTIMATION_SESSIONS = 120  # returns used to fit the market model...
 ESTIMATION_GAP = 10  # ...ending this many sessions before the event window
 MIN_ESTIMATION_SESSIONS = 60  # fewer usable returns: no result
-SIGNIFICANCE_Z = 2.0  # |z| >= 2: about 5% two-sided, the paper's threshold
+SIGNIFICANCE_Z = 2.0  # |z| >= 2: about 5% two-sided
 # A one-day move this large is most likely a split, a reverse split or a bonus
 # issue (prices are not adjusted for them), not news.
 CORPORATE_ACTION_RETURN = 0.20
