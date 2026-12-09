@@ -48,7 +48,13 @@ def _dead_letter_queue(name: str) -> Queue:
 celery_app = Celery(
     "analista_b3",
     broker=settings.rabbitmq_url,
-    include=["app.workers.collect", "app.workers.parse", "app.workers.embed", "app.workers.prices"],
+    include=[
+        "app.workers.collect",
+        "app.workers.parse",
+        "app.workers.embed",
+        "app.workers.prices",
+        "app.workers.events",
+    ],
 )
 
 celery_app.conf.update(
@@ -87,6 +93,12 @@ celery_app.conf.update(
         "daily-prices": {
             "task": "collect.sync_prices",
             "schedule": crontab(hour=7, minute=30),
+        },
+        # Macro events: Copom meetings and GDELT news volume (oil and dollar shocks
+        # come from the prices above).
+        "daily-events": {
+            "task": "collect.sync_events",
+            "schedule": crontab(hour=7, minute=45),
         },
     },
 )

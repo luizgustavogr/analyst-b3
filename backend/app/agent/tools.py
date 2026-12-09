@@ -24,6 +24,8 @@ from app.core.logging import get_logger
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
 from app.db.session import SessionLocal
+from app.events import query as events_query
+from app.events.service import macro_events
 from app.impact.query import FLAG_TEXT, parse_period, pct, select_events
 from app.impact.service import company_impact
 from app.impact.study import EVENT_WINDOW
@@ -42,7 +44,7 @@ log = get_logger(__name__)
 @dataclass
 class Source:
     id: str
-    kind: str  # passage, fact, market, calculation
+    kind: str  # passage, fact, market, impact, network, path, macro, calculation
     data: dict[str, Any]
 
 
@@ -57,7 +59,15 @@ class SourceRegistry:
 
     def add(self, prefix: str, kind: str, data: dict[str, Any]) -> str:
         with self._lock:
-            n = sum(1 for s in self.sources.values() if s.kind == kind) + 1
+            # Per prefix: two kinds can share one (R: a network view and a path).
+            n = (
+                sum(
+                    1
+                    for i in self.sources
+                    if i[: len(prefix)] == prefix and i[len(prefix) :].isdigit()
+                )
+                + 1
+            )
             source_id = f"{prefix}{n}"
             self.sources[source_id] = Source(source_id, kind, data)
             return source_id
@@ -128,6 +138,25 @@ class NetworkArgs(BaseModel):
         default=None,
         description="outros ativos para ver a correlação, ex.: ['PRIO3', 'Brent']; "
         "Ibovespa, Brent e dólar já vêm sempre",
+    )
+
+
+class PathArgs(BaseModel):
+    origem: str = Field(description="de onde parte o choque, ex.: 'Brent', 'dólar', 'PETR4'")
+    destino: str = Field(description="ativo de chegada, ex.: 'ITUB4', 'Itaú'")
+
+
+class MacroArgs(BaseModel):
+    tipo: str | None = Field(
+        default=None, description="'copom', 'petróleo', 'dólar' ou 'notícias'; vazio = todos"
+    )
+    data: str | None = Field(
+        default=None,
+        description='dia, mês ou ano: "2026-03-09", "03/2026", "2026"; vazio = recentes',
+    )
+    ativo: str | None = Field(
+        default=None,
+        description="ação, empresa, 'Ibovespa', 'Brent' ou 'dólar' cuja reação mostrar",
     )
 
 
@@ -346,6 +375,64 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             note += f" Fora da rede: {', '.join(missing)}."
         return f"[{rid}] {view.text}\n{note}"
 
+    def caminho_contagio(origem: str, destino: str) -> str:
+        with SessionLocal() as session:
+            market = market_network(session)
+        if market is None:
+            return "ERRO: sem um ano de preços para montar a rede do mercado"
+        codes = set(market.kinds)
+        ends = [network_query.resolve(t, codes) for t in (origem, destino)]
+        missing = [t for t, c in zip((origem, destino), ends, strict=True) if c is None]
+        if missing:
+            return f"ERRO: fora da rede: {', '.join(repr(m) for m in missing)}"
+        source, target = ends
+        if source == target:
+            return "ERRO: origem e destino são o mesmo ativo"
+        view = network_query.contagion(source, target, market)
+        if view is None:
+            return f"ERRO: {source} e {target} não estão ligados na árvore"
+        rid = registry.add("R", "path", view.data)
+        note = (
+            "O caminho liga os pares que mais andam juntos; mostra por onde um choque tende a se "
+            "espalhar, não prova que ele se espalhe. Quanto mais fraco o elo, menos passa."
+        )
+        return f"[{rid}] {view.text}\n{note}"
+
+    def evento_macro(
+        tipo: str | None = None, data: str | None = None, ativo: str | None = None
+    ) -> str:
+        kind = events_query.resolve_kind(tipo) if tipo else None
+        if tipo and kind is None:
+            return f"ERRO: tipo {tipo!r} desconhecido; use copom, petróleo, dólar ou notícias"
+        period = parse_period(data) if data else None
+        if data and period is None:
+            return f"ERRO: data {data!r} inválida; use AAAA-MM-DD, MM/AAAA ou AAAA"
+        with SessionLocal() as session:
+            events = macro_events(session)
+        if events is None:
+            return "ERRO: sem um ano de preços para medir eventos macro"
+        code = None
+        if ativo:
+            code = network_query.resolve(ativo, set(events.market.kinds))
+            if code is None:
+                return f"ERRO: {ativo!r} não está na rede do mercado"
+        chosen = events_query.select(events, kind, period)
+        if not chosen:
+            return "Nenhum evento macro com esses filtros no último ano."
+        lines = []
+        for er in chosen:
+            view = events_query.describe(er, code, events)
+            eid = registry.add("E", "macro", view.data)
+            lines.append(f"[{eid}] {view.text}")
+        # The method note goes last: the trace keeps only a result's first characters.
+        method = (
+            "Reação = retorno além da média do próprio ativo (média constante, 120 pregões), "
+            "somado em [-1, +1] em torno do dia 0; |z| >= 2 = significativo. Choques: Brent ou "
+            "dólar >= 3 desvios num dia; picos de notícias: GDELT >= 3 desvios acima dos 60 dias "
+            "anteriores. Associação, não prova de causa."
+        )
+        return "\n".join([*lines, method])
+
     def calculadora(expressao: str) -> str:
         try:
             value = calculate(expressao)
@@ -429,6 +516,20 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             NetworkArgs,
             "Rede do mercado no último ano: correlação de um ativo com Ibovespa, Brent, dólar "
             "e outras ações, sua comunidade e centralidade. Use para 'anda mais com X ou Y?'.",
+        ),
+        tool(
+            caminho_contagio,
+            PathArgs,
+            "Caminho de contágio na rede do mercado: a cadeia de ativos mais correlacionados "
+            "que liga uma origem (Brent, dólar, uma ação) a um destino, com a força de cada elo. "
+            "Use para 'como um choque no petróleo chega ao Itaú?'.",
+        ),
+        tool(
+            evento_macro,
+            MacroArgs,
+            "Eventos macro do último ano (reuniões do Copom, choques do petróleo e do dólar, "
+            "picos de notícias sobre o Brasil) e como as ações reagiram a cada um. Use para "
+            "'como o Itaú reagiu ao último Copom?' ou 'o que caiu no choque do petróleo?'.",
         ),
         tool(
             calculadora,

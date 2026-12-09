@@ -25,7 +25,7 @@ MACRO_SERIES = (BRENT, USDBRL)
 
 BRENT_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU"
 SGS_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados"
-HOSTS = {"fred.stlouisfed.org", "api.bcb.gov.br"}
+HOSTS = {"fred.stlouisfed.org", "api.bcb.gov.br", "www.bcb.gov.br"}  # www: Copom
 
 
 @dataclass(frozen=True)

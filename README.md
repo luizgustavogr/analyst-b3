@@ -62,6 +62,7 @@ analista-b3/
     │   ├── market/      # market data (dados-b3, off by default) and B3's COTAHIST prices
     │   ├── impact/      # event study: how the price reacted to each filing
     │   ├── network/     # market network: correlations, minimum spanning tree, communities
+    │   ├── events/      # macro events (Copom, oil and dollar shocks, news spikes) and reactions
     │   └── eval/        # evaluation harness
     ├── alembic/         # database migrations
     └── tests/
@@ -258,6 +259,10 @@ LangGraph ReAct loop where Gemini picks tools, sees their results and answers by
   filtered by date and by words of the title; cited as `I#`;
 - `rede_mercado`: how an asset moves with the Ibovespa, Brent, the dollar and its closest peers
   (see below); cited as `R#`;
+- `caminho_contagio`: the chain of most correlated assets from a shock's origin (Brent, the dollar,
+  a share) to another asset, with each link's strength; cited as `R#`;
+- `evento_macro`: Copom meetings, oil and dollar shocks and news spikes of the last year, and how
+  the assets reacted; cited as `E#`;
 - `calculadora`: exact arithmetic (parsed with `ast`, no `eval`).
 
 A typical question costs 2 Gemini calls; the cap is `AGENT_MAX_LLM_CALLS=4`, enforced by structure
@@ -337,6 +342,48 @@ Ibovespa?"). Computed from our own tables (no LLM, no quota) and cached per day 
 Limits, also on the page: BOVA11 contains the shares themselves, which lifts their correlation with
 it; PTAX is fixed around 13h, not at the close; iron ore is left out (no free daily series).
 Correlation is association, not cause, and it changes over time.
+
+**Contagion path**: Dijkstra on the tree (Mantegna distance), unique there. On the complete graph a
+metric distance always picks the direct link, so only the tree shows a chain: Brent → PRIO3 → PETR4 →
+… → IBOV → ITUB4, with the weakest link and the direct correlation for comparison. In the **Rede** tab
+("De" picks the origin, the selected asset is the end) and in the agent's `caminho_contagio`.
+
+## Macro events (`/events`)
+
+```bash
+curl localhost:8000/events
+```
+
+Events outside the companies and how each asset of the market network reacted, drawn on the same
+tree in the **Rede** tab (an event paints every asset by its reaction) and in the agent's
+`evento_macro` tool. Three sources, all automatic, read by `collect.sync_events` (daily at 07:45):
+
+- **Copom**: every meeting from Banco Central's site API (`copom/comunicados`, no key) into
+  `copom_meetings`. The statement comes out after B3's close, so day 0 is the next session.
+- **Oil and dollar shocks**: sessions where Brent or the PTAX moved ≥ 3 standard deviations of
+  their previous 120 returns, read straight from `daily_prices` (no table of their own).
+- **News spikes**: GDELT's raw event files (every 15 minutes, ~80 KB each, no key and no rate
+  limit; its search API is throttled and covers only 3 months). Each day's 96 files are read in
+  memory and only one row is kept in `gdelt_days`: distinct articles about root events located in
+  Brazil, their mean tone and the five most covered links. A spike is a day ≥ 3 standard deviations
+  above the previous 60. GDELT's coding is automatic and errs (a town called Brazil in the U.S.):
+  only volume spikes count, never a single article.
+
+Shocks and spikes on consecutive days (within 5) are one event. The reaction is a **constant-mean
+event study**: the asset's return beyond its own mean over 120 sessions, summed over [-1, +1] around
+day 0, z = CAR / (σ·√n), significant at |z| ≥ 2. Unlike the filings' market model it does not
+subtract the market: a shock that moves the whole exchange shows in every share. Events in the same
+window are flagged.
+
+The daily task reads at most 3 missing GDELT days (~4 s each, ~8 MB in all); load the year once:
+
+```bash
+docker compose run --rm dev python -c "from app.workers.events import sync_events; print(sync_events())"
+docker compose run --rm dev python -c "from app.workers.events import sync_gdelt; from app.market import gdelt; from app.market.service import today; from app.db.session import SessionLocal; db = SessionLocal(); print(sync_gdelt(db, gdelt.gdelt_client(60), today(), max_days=None))"
+```
+
+The second one takes about 25 minutes (~2.8 GB downloaded, nothing stored but a row a day) and
+resumes where it stopped.
 
 ## Evaluation
 

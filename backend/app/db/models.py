@@ -441,6 +441,39 @@ class DailyPrice(Base):
     volume: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
 
 
+class CopomMeeting(Base):
+    """A Copom meeting and its Selic decision, from Banco Central (app/market/copom.py).
+
+    A macro event for app/events: the statement comes out after B3's close.
+    """
+
+    __tablename__ = "copom_meetings"
+
+    number: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(index=True)
+    title: Mapped[str] = mapped_column(String(200))
+
+
+class GdeltDay(Base):
+    """A day of news about Brazil in GDELT (app/market/gdelt.py): one row, no articles.
+
+    app/events turns days far above the usual volume into macro events. `files`
+    says how many of the day's 96 slots were read: a day is read once, and a
+    partial one (a slot not published yet) is read again.
+    """
+
+    __tablename__ = "gdelt_days"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    articles: Mapped[int]  # distinct articles about events in Brazil
+    tone: Mapped[float | None]  # mean tone, about -10 (negative) to +10
+    top_urls: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    files: Mapped[int]
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class Payout(Base):
     """A cash payout per share (dividend, JCP, capital return), from dados-b3.
 

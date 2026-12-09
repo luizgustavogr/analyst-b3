@@ -67,3 +67,34 @@ export function communities(net: MarketNetwork): { id: number; members: NetworkN
 export function networkLink(code: string): string {
   return `/rede?ativo=${encodeURIComponent(code)}`;
 }
+
+/** The walk from `from` to `to` along the tree (unique in a tree), or null if they are not linked. */
+export function treePath(net: MarketNetwork, from: string, to: string): string[] | null {
+  if (from === to) return null;
+  const links = new Map<string, string[]>();
+  for (const e of net.edges) {
+    links.set(e.a, [...(links.get(e.a) ?? []), e.b]);
+    links.set(e.b, [...(links.get(e.b) ?? []), e.a]);
+  }
+  const previous = new Map<string, string>([[from, from]]);
+  const queue = [from];
+  while (queue.length) {
+    const code = queue.shift()!;
+    if (code === to) break;
+    for (const next of links.get(code) ?? []) {
+      if (!previous.has(next)) {
+        previous.set(next, code);
+        queue.push(next);
+      }
+    }
+  }
+  if (!previous.has(to)) return null;
+  const walk = [to];
+  while (walk[0] !== from) walk.unshift(previous.get(walk[0])!);
+  return walk;
+}
+
+export function edgeRho(net: MarketNetwork, a: string, b: string): number | null {
+  const e = net.edges.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  return e ? e.rho : null;
+}
