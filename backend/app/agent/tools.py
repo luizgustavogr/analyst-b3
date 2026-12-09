@@ -345,9 +345,9 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             warnings = "; ".join(FLAG_TEXT[f] for f in s.flags)
             lines.append(
                 f"[{iid}] {ticker} | entregue em {e.delivered_on:%d/%m/%Y} (dia 0: "
-                f"{s.day_zero:%d/%m/%Y}) | {docs} | CAR {pct(s.car)} | z {s.z:+.2f}"
+                f"{s.day_zero:%d/%m/%Y}) | {docs} | CAR {pct(s.car)} | z {network_query.num(s.z)}"
                 + f" | {'significativo' if s.significant else 'não significativo'}"
-                + f" | beta {s.beta:.2f}"
+                + f" | beta {s.beta:.2f}".replace(".", ",")
                 + (f" | avisos: {warnings}" if warnings else "")
             )
         return "\n".join([*lines, method])
@@ -405,7 +405,9 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
     ) -> str:
         kind = events_query.resolve_kind(tipo) if tipo else None
         if tipo and kind is None:
-            return f"ERRO: tipo {tipo!r} desconhecido; use copom, petróleo, dólar ou notícias"
+            return (
+                f"ERRO: tipo {tipo!r} desconhecido; use copom, petróleo, dólar, minério ou notícias"
+            )
         period = parse_period(data) if data else None
         if data and period is None:
             return f"ERRO: data {data!r} inválida; use AAAA-MM-DD, MM/AAAA ou AAAA"

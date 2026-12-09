@@ -1,5 +1,6 @@
 """Macro events on a real Postgres: the sources' sync, GET /events, evento_macro."""
 
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -9,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import CopomMeeting, DailyPrice, GdeltDay
+from app.eval import live
+from app.eval.dataset import LiveLabel
 from app.events import service
 from app.main import app
 from app.market import gdelt, macro
@@ -160,6 +163,28 @@ def test_agent_tool_tells_how_an_asset_reacted_to_the_oil_shock(db: Session, mon
     result = body["tool_calls"][0]["result"]
     assert result.startswith("[E1] choque do petróleo | Petróleo Brent −")
     assert "PRIO3 CAR −" in result and "significativo" in result
+    assert re.search(r"\(z [+-]\d+,\d\d, ", result)  # Brazilian decimal comma, as the CAR
     (cited,) = body["citations"]
     assert cited["kind"] == "macro" and cited["data"]["reaction"]["significant"]
     assert any("Eventos macro" in d for d in body["disclaimers"])
+
+
+def test_live_eval_labels_read_the_same_tables_as_the_tools(db: Session):
+    days = add_events_market(db)
+    body = client.get("/events").json()
+    oil = next(e for e in body["events"] if e["kind"] == "oil")
+    prio = next(r for r in oil["reactions"] if r["code"] == "PRIO3")
+
+    def tokens(**kw):
+        return live.resolve(db, LiveLabel(**kw))
+
+    assert tokens(kind="macro_car", a="PRIO3", event=oil["id"]) == [
+        f"{abs(prio['car']) * 100:.1f}".replace(".", ",")
+    ]
+    assert tokens(kind="macro_car", a="ITUB4", event="latest:copom") is not None
+    assert tokens(kind="macro_car", a="ITUB4", event="oil-1999-01-01") is None
+    (rho,) = tokens(kind="rho", a="PETR4", b="BRENT")
+    assert rho.startswith("0,")
+    path = tokens(kind="path", a="BRENT", b="ITUB4")
+    assert path[-1].startswith("0,") and len(path) >= 2
+    assert str(days[SHOCK]) in oil["id"]

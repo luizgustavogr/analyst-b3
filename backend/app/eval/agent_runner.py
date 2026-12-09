@@ -1,7 +1,8 @@
 """Scores the agent on its own question set (eval/agent_questions.yaml).
 
 Only the answer layer applies (the agent interprets and retrieves by itself).
-Market figures are labels resolved at evaluation time from the same daily cache
+Market figures and the live labels (network, macro events, filings' impact, see
+app/eval/live.py) are resolved at evaluation time from the same daily cache
 the agent reads: prices change every day, so the check is "did the agent report
 the value its source gives today, for the right ticker and field".
 """
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.agent.service import run_agent
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.eval import metrics
+from app.eval import live, metrics
 from app.eval.dataset import EvalQuestion, MarketNumber
 from app.eval.runner import BudgetError, _waiting_for_minute_limit
 from app.llm import quota
@@ -80,6 +81,14 @@ def _score(db: Session, q: EvalQuestion) -> dict[str, Any]:
         expected = _market_expected(db, m)
         label = f"{m.ticker}.{m.tipo}.{m.field}={expected}"
         numbers[label] = expected is not None and metrics.number_present(expected, result.answer)
+    for lv in q.live:
+        tokens = live.resolve(db, lv)
+        target = "-".join(x for x in (lv.a, lv.b, lv.event) if x)
+        if tokens is None:
+            numbers[f"{lv.kind}:{target}=unavailable"] = False
+            continue
+        for token in tokens:
+            numbers[f"{lv.kind}:{target}={token}"] = live.present(token, result.answer)
     out["numbers"] = numbers
     if q.cites:
         out["citation_ok"] = set(q.cites) <= set(kinds)

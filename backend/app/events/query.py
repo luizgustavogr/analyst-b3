@@ -8,7 +8,7 @@ from app.events.detect import Kind, pct
 from app.events.service import EventReactions, MacroEvents
 from app.impact.query import _fold
 from app.market.cotahist import BENCHMARK
-from app.network.query import label
+from app.network.query import label, num
 
 KIND_WORDS = {
     Kind.COPOM: ("copom", "juros", "selic", "banco central"),
@@ -66,7 +66,7 @@ def describe(er: EventReactions, code: str | None, events: MacroEvents) -> Event
         r = er.reactions[c]
         flags = f", avisos: {', '.join(r.flags)}" if r.flags else ""
         sig = "significativo" if r.significant else "não significativo"
-        return f"{label(c)} CAR {pct(r.car)} (z {r.z:+.2f}, {sig}{flags})"
+        return f"{label(c)} CAR {pct(r.car)} (z {num(r.z)}, {sig}{flags})"
 
     parts = [
         f"{KIND_NAMES[e.kind]} | {e.title} | em {e.day:%d/%m/%Y}, dia 0 = 1º pregão a partir de "
@@ -81,7 +81,12 @@ def describe(er: EventReactions, code: str | None, events: MacroEvents) -> Event
         + (f"; mais atingidas: {'; '.join(reaction(c) for c in hit)}" if hit else "")
     )
     if er.overlaps:
-        parts.append(f"atenção: outro evento na mesma janela ({', '.join(er.overlaps)})")
+        named = {x.event.id: x.event for x in events.events}
+        others = [
+            f"{named[i].title}, em {named[i].day:%d/%m/%Y}" if i in named else i
+            for i in er.overlaps
+        ]
+        parts.append(f"atenção: outro evento na mesma janela ({'; '.join(others)})")
     data = {
         "id": e.id,
         "kind": e.kind.value,
