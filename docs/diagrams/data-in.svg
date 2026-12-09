@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="570" viewBox="0 0 680 570" role="img">
+<title>Entrada de dados</title>
+<desc>O Celery Beat dispara três coletas diárias. Os documentos da CVM passam pelas filas collect, download, parse e embed, e uma falha definitiva vai para a fila .dead e para o Sentry. As coletas de mercado e macro preenchem o Postgres, que alimenta a rede, os eventos, o impacto e a saúde das coletas.</desc>
+<style>text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.th{font-size:14px;font-weight:600;fill:#2C2C2A}
+.ts{font-size:12px;fill:#5F5E5A}
+.arr{stroke:#888780;stroke-width:1.5;fill:none}
+.frame{fill:none;stroke:#B4B2A9;stroke-width:0.75;stroke-dasharray:4 4}
+.c-purple>rect,rect.c-purple{fill:#EEEDFE;stroke:#534AB7}
+.c-purple>.th{fill:#3C3489}.c-purple>.ts{fill:#534AB7}
+.c-teal>rect,rect.c-teal{fill:#E1F5EE;stroke:#0F6E56}
+.c-teal>.th{fill:#085041}.c-teal>.ts{fill:#0F6E56}
+.c-gray>rect,rect.c-gray{fill:#F1EFE8;stroke:#5F5E5A}
+.c-gray>.th{fill:#444441}.c-gray>.ts{fill:#5F5E5A}
+.c-red>rect,rect.c-red{fill:#FCEBEB;stroke:#A32D2D}
+.c-red>.th{fill:#791F1F}.c-red>.ts{fill:#A32D2D}
+@media (prefers-color-scheme:dark){
+.th{fill:#E6E4DC}.ts{fill:#B4B2A9}.frame{stroke:#5F5E5A}
+.c-purple>rect,rect.c-purple{fill:#3C3489;stroke:#AFA9EC}
+.c-purple>.th{fill:#CECBF6}.c-purple>.ts{fill:#AFA9EC}
+.c-teal>rect,rect.c-teal{fill:#085041;stroke:#5DCAA5}
+.c-teal>.th{fill:#9FE1CB}.c-teal>.ts{fill:#5DCAA5}
+.c-gray>rect,rect.c-gray{fill:#444441;stroke:#B4B2A9}
+.c-gray>.th{fill:#D3D1C7}.c-gray>.ts{fill:#B4B2A9}
+.c-red>rect,rect.c-red{fill:#791F1F;stroke:#F09595}
+.c-red>.th{fill:#F7C1C1}.c-red>.ts{fill:#F09595}
+}</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#888780" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+
+<g class="c-purple"><rect x="50" y="24" width="580" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="340" y="43" text-anchor="middle" dominant-baseline="central">Celery Beat + RabbitMQ</text>
+<text class="ts" x="340" y="62" text-anchor="middle" dominant-baseline="central">07:00 documentos · 07:30 preços · 07:45 eventos (São Paulo)</text></g>
+<line x1="177" y1="80" x2="177" y2="100" class="arr" marker-end="url(#arrow)"/>
+<line x1="502" y1="80" x2="502" y2="100" class="arr" marker-end="url(#arrow)"/>
+
+<rect class="frame" x="35" y="102" width="285" height="430" rx="12"/>
+<text class="th" x="50" y="122" dominant-baseline="central">Documentos da CVM</text>
+<rect class="frame" x="360" y="102" width="285" height="430" rx="12"/>
+<text class="th" x="375" y="122" dominant-baseline="central">Mercado e macro</text>
+
+<g class="c-purple"><rect x="50" y="140" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="177" y="159" text-anchor="middle" dominant-baseline="central">Fila collect</text>
+<text class="ts" x="177" y="178" text-anchor="middle" dominant-baseline="central">Índices, ITR e DFP da CVM</text></g>
+<line x1="177" y1="196" x2="177" y2="214" class="arr" marker-end="url(#arrow)"/>
+<g class="c-purple"><rect x="50" y="216" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="177" y="235" text-anchor="middle" dominant-baseline="central">Fila download</text>
+<text class="ts" x="177" y="254" text-anchor="middle" dominant-baseline="central">PDF para o SeaweedFS</text></g>
+<line x1="177" y1="272" x2="177" y2="290" class="arr" marker-end="url(#arrow)"/>
+<g class="c-purple"><rect x="50" y="292" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="177" y="311" text-anchor="middle" dominant-baseline="central">Fila parse</text>
+<text class="ts" x="177" y="330" text-anchor="middle" dominant-baseline="central">Texto por página, trechos</text></g>
+<line x1="177" y1="348" x2="177" y2="366" class="arr" marker-end="url(#arrow)"/>
+<g class="c-teal"><rect x="50" y="368" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="177" y="387" text-anchor="middle" dominant-baseline="central">Fila embed</text>
+<text class="ts" x="177" y="406" text-anchor="middle" dominant-baseline="central">Vetores e5 no pgvector</text></g>
+<line x1="177" y1="424" x2="177" y2="452" class="arr" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+<g class="c-red"><rect x="50" y="454" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="177" y="473" text-anchor="middle" dominant-baseline="central">Falha definitiva</text>
+<text class="ts" x="177" y="492" text-anchor="middle" dominant-baseline="central">Fila .dead + Sentry</text></g>
+
+<g class="c-purple"><rect x="375" y="140" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="502" y="159" text-anchor="middle" dominant-baseline="central">sync_prices</text>
+<text class="ts" x="502" y="178" text-anchor="middle" dominant-baseline="central">COTAHIST, PTAX, Brent, minério</text></g>
+<line x1="502" y1="196" x2="502" y2="214" class="arr" marker-end="url(#arrow)"/>
+<g class="c-purple"><rect x="375" y="216" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="502" y="235" text-anchor="middle" dominant-baseline="central">sync_events</text>
+<text class="ts" x="502" y="254" text-anchor="middle" dominant-baseline="central">Copom, picos do GDELT, choques</text></g>
+<line x1="502" y1="272" x2="502" y2="290" class="arr" marker-end="url(#arrow)"/>
+<g class="c-teal"><rect x="375" y="292" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="502" y="311" text-anchor="middle" dominant-baseline="central">Postgres</text>
+<text class="ts" x="502" y="330" text-anchor="middle" dominant-baseline="central">Preços, macro, eventos</text></g>
+<line x1="502" y1="348" x2="502" y2="366" class="arr" marker-end="url(#arrow)"/>
+<g class="c-purple"><rect x="375" y="368" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="502" y="387" text-anchor="middle" dominant-baseline="central">Análises</text>
+<text class="ts" x="502" y="406" text-anchor="middle" dominant-baseline="central">Rede MST, eventos, impacto (CAR)</text></g>
+<line x1="502" y1="424" x2="502" y2="452" class="arr" marker-end="url(#arrow)"/>
+<g class="c-purple"><rect x="375" y="454" width="255" height="56" rx="8" stroke-width="0.5"/>
+<text class="th" x="502" y="473" text-anchor="middle" dominant-baseline="central">Saúde das coletas</text>
+<text class="ts" x="502" y="492" text-anchor="middle" dominant-baseline="central">/sources, idade de cada fonte</text></g>
+
+<rect class="c-purple" x="40" y="548" width="12" height="12" rx="2" stroke-width="0.5"/>
+<text class="ts" x="58" y="554" dominant-baseline="central">Nosso código</text>
+<rect class="c-teal" x="180" y="548" width="12" height="12" rx="2" stroke-width="0.5"/>
+<text class="ts" x="198" y="554" dominant-baseline="central">Grava no banco</text>
+<rect class="c-red" x="330" y="548" width="12" height="12" rx="2" stroke-width="0.5"/>
+<text class="ts" x="348" y="554" dominant-baseline="central">Falha (linha tracejada)</text>
+</svg>

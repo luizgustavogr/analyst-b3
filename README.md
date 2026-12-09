@@ -31,7 +31,30 @@ streamed live, and each citation in the answer jumps to its source](docs/images/
 | **Agent answer and its sources (dark theme)** | **On a phone** |
 | ![Agent timeline, answer and market sources in the dark theme](docs/images/agent-dark.png) | ![Operations page on a 390px screen, dark theme](docs/images/ops-phone-dark.png) |
 
-Architecture and design decisions: [decision document](https://claude.ai/artifact/4WDqYD8NGgC6wAPGguwakd) (in Portuguese).
+## Architecture
+
+Three views of the same system (labels in Portuguese, like the interface). The design
+decisions behind them are in the [decision document](https://claude.ai/artifact/4WDqYD8NGgC6wAPGguwakd)
+(in Portuguese).
+
+**Layers.** The browser talks only to nginx, which serves the build and forwards `/api` to
+FastAPI. The API's routes fall into four groups and lean on Gemini, the dados-b3 MCP server,
+Postgres (pgvector) and SeaweedFS.
+
+![Layers: browser, nginx, the FastAPI route groups and the services they use](docs/diagrams/layers.svg)
+
+**A question.** `/ask` runs a fixed sequence: interpret, hybrid search, CVM figures, one Gemini
+call, citations checked. `/agent/stream` lets Gemini pick tools in a loop until it calls
+`responder`, and streams every step.
+
+![A question: the fixed /ask sequence beside the agent's tool loop](docs/diagrams/question.svg)
+
+**Data coming in.** Celery Beat starts three daily collections. CVM documents go through one
+queue per stage, and a task that fails for good lands in that stage's dead letter queue and
+in Sentry. Market and macro collections fill the tables the network, the events and the
+impact study read; `/sources` watches how old each one is.
+
+![Data coming in: the CVM document queues beside the market and macro collections](docs/diagrams/data-in.svg)
 
 ## Stack
 
