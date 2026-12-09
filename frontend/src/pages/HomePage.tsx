@@ -34,6 +34,66 @@ const MODES = [
   },
 ];
 
+/** One card per tab of the header: what it is for and how to use it. */
+const GUIDE = [
+  {
+    to: "/",
+    tab: "Início",
+    what: "Esta página: o que a plataforma faz, como ela responde e quais empresas cobre.",
+    how: ["Comece aqui para ver as empresas cobertas e quantos documentos de cada uma já entram nas buscas."],
+  },
+  {
+    to: "/perguntas",
+    tab: "Perguntas",
+    what: "O analista: pergunte em português sobre as empresas cobertas e receba a resposta com a fonte de cada número.",
+    how: [
+      "Escolha a empresa num cartão ou diga o nome na pergunta, com o período (3T26, 2025).",
+      "Use Perguntar para documentos e balanços; Agente para cotação, múltiplos, contas e comparações.",
+      "Digite / no início do campo para os comandos prontos (/lucro, /pl, /agente…).",
+      "Clique na marca ao lado de cada número (P1, M1, C1…) para ver de onde ele veio.",
+    ],
+  },
+  {
+    to: "/forum",
+    tab: "Fórum",
+    what: "Dúvidas e respostas entre quem usa a plataforma, sobre ela ou sobre as empresas.",
+    how: [
+      "Filtre os tópicos por empresa ou abra um para ler as respostas.",
+      "Em + Novo tópico, escolha um apelido (sem cadastro), o título, a empresa e a dúvida.",
+      "Respostas da equipe trazem o selo Equipe; texto impróprio pode ser denunciado.",
+    ],
+  },
+  {
+    to: "/impacto",
+    tab: "Impacto",
+    what: "Quanto a ação subiu ou caiu além do esperado em volta de cada fato relevante e divulgação de resultado.",
+    how: [
+      "Escolha a empresa; os eventos aparecem dos mais recentes para os mais antigos.",
+      "Abra um evento para ver o gráfico da reação, o teste z e os documentos daquele dia (com link para o PDF).",
+      "Significativo quer dizer que o movimento ficou fora do normal da ação; não prova causa.",
+    ],
+  },
+  {
+    to: "/rede",
+    tab: "Rede",
+    what: "Quem anda com quem na bolsa: as ações mais negociadas, o Ibovespa, o petróleo, o dólar e o minério no último ano.",
+    how: [
+      "Clique num ativo do grafo para ver com quem ele mais se correlaciona e o seu grupo.",
+      "No Caminho de contágio, escolha a origem (Brent, dólar, minério…) e veja por onde um choque chega ao ativo.",
+      "Na lista de eventos macro (Copom, choques, picos de notícias), clique num evento para pintar a árvore pela reação de cada ativo.",
+    ],
+  },
+  {
+    to: "/operacao",
+    tab: "Operação",
+    what: "Os bastidores: onde cada documento da CVM está no caminho até entrar nas buscas, e as últimas coletas.",
+    how: [
+      "Veja quantos documentos estão em cada etapa, por tipo, e o resultado das últimas coletas.",
+      "As ações Coletar da CVM e Reprocessar falhas pedem o token de administrador.",
+    ],
+  },
+];
+
 /** The front door: what the platform is, how it answers and where to start. */
 export function HomePage() {
   // Same query (and cache) as the board on the Perguntas page.
@@ -93,6 +153,41 @@ export function HomePage() {
             </figcaption>
           </div>
         </figure>
+      </section>
+
+      {/* A tour of the tabs. */}
+      <section aria-labelledby="como-usar-plataforma">
+        <h2
+          id="como-usar-plataforma"
+          className="label mb-4 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line"
+        >
+          Como usar a plataforma?
+        </h2>
+        <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {GUIDE.map((g) => (
+            <li key={g.to} className="card flex flex-col p-5">
+              <h3>
+                <Link
+                  to={g.to}
+                  className="font-mono text-sm font-semibold tracking-[0.06em] text-accent uppercase hover:underline"
+                >
+                  {g.tab}
+                </Link>
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-ink">{g.what}</p>
+              <ul className="mt-3 space-y-1.5 border-t border-line pt-3 text-sm leading-relaxed text-muted">
+                {g.how.map((step) => (
+                  <li key={step} className="flex gap-2">
+                    <span className="text-accent" aria-hidden>
+                      ›
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* How an answer is made. */}
