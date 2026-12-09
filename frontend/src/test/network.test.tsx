@@ -5,7 +5,16 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MacroEvents, MarketNetwork } from "../api/types";
 import { AnswerText } from "../components/AnswerText";
-import { communities, communityColor, ranked, rhoText, treeLinks, treePath } from "../lib/network";
+import {
+  communities,
+  communityColor,
+  nodeLabel,
+  nodeName,
+  ranked,
+  rhoText,
+  treeLinks,
+  treePath,
+} from "../lib/network";
 import { NetworkPage } from "../pages/NetworkPage";
 
 const codes = ["PETR4", "PRIO3", "BRENT", "BOVA11", "ITUB4", "BBDC4", "USDBRL", "VALE3"];
@@ -151,6 +160,13 @@ function renderAt(url: string, ui: React.ReactNode) {
 }
 
 describe("network helpers", () => {
+  it("names the macro series, iron ore included", () => {
+    expect(nodeLabel("IRONORE")).toBe("MINÉRIO");
+    expect(nodeName("IRONORE")).toBe("Minério de ferro");
+    expect(nodeLabel("USDBRL")).toBe("DÓLAR");
+    expect(nodeLabel("PETR4")).toBe("PETR4");
+  });
+
   it("formats correlations signed, with Portuguese decimals", () => {
     expect(rhoText(0.456)).toBe("+0,46");
     expect(rhoText(-0.12)).toBe("−0,12");

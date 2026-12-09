@@ -238,7 +238,7 @@ export interface MarketNetwork {
   rho: (number | null)[][];
 }
 
-export type MacroEventKind = "copom" | "oil" | "dollar" | "news";
+export type MacroEventKind = "copom" | "oil" | "dollar" | "ore" | "news";
 
 export interface EventReaction {
   code: string;

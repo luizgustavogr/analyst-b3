@@ -2,8 +2,9 @@
 
 - Copom: every meeting (app/market/copom.py). The statement comes out after B3's
   close, so prices can react from the next day on.
-- Oil and dollar shocks: sessions where Brent or the PTAX moved at least
-  SHOCK_SIGMAS standard deviations of their previous SHOCK_LOOKBACK returns.
+- Oil, dollar and iron ore shocks: sessions where Brent, the PTAX or Dalian's
+  iron ore moved at least SHOCK_SIGMAS standard deviations of their previous
+  SHOCK_LOOKBACK returns.
 - News spikes: days when GDELT counted at least NEWS_SIGMAS standard deviations
   more articles about events in Brazil than in the previous NEWS_LOOKBACK days.
 
@@ -30,6 +31,7 @@ class Kind(StrEnum):
     COPOM = "copom"
     OIL = "oil"
     DOLLAR = "dollar"
+    ORE = "ore"
     NEWS = "news"
 
 

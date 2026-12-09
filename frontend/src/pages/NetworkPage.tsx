@@ -25,7 +25,12 @@ import {
 } from "../lib/network";
 
 /** The references with the article a sentence needs. */
-const REFERENCE_NAMES: Record<string, string> = { BOVA11: "o Ibovespa", BRENT: "o Brent", USDBRL: "o dólar" };
+const REFERENCE_NAMES: Record<string, string> = {
+  BOVA11: "o Ibovespa",
+  BRENT: "o Brent",
+  USDBRL: "o dólar",
+  IRONORE: "o minério de ferro",
+};
 const DEFAULT_ASSET = "PETR4";
 
 function Swatch({ community }: { community: number }) {
@@ -197,7 +202,7 @@ function Legend({ net }: { net: MarketNetwork }) {
         <svg viewBox="-7 -7 14 14" className="size-3" aria-hidden>
           <path d="M0,-6 L6,0 L0,6 L-6,0 Z" fill="var(--faint)" />
         </svg>
-        Brent e dólar
+        Brent, dólar e minério
       </span>
       <span className="flex items-center gap-1.5">
         <svg viewBox="-8 -8 16 16" className="size-3.5" aria-hidden>
@@ -300,7 +305,7 @@ function Method({ net, events }: { net: MarketNetwork; events?: MacroEvents }) {
         <p>
           Entram as {m.top_shares} ações mais negociadas na janela (uma classe por empresa, presentes em ao menos{" "}
           {Math.round(m.min_presence * 100)}% dos pregões), sempre com as empresas cobertas pelo assistente, mais o BOVA11 no
-          lugar do Ibovespa, o petróleo Brent e o dólar. Para cada par calculamos a correlação dos retornos diários nos últimos{" "}
+          lugar do Ibovespa, o petróleo Brent, o dólar e o minério de ferro. Para cada par calculamos a correlação dos retornos diários nos últimos{" "}
           {m.window_sessions} pregões, com ao menos {m.min_overlap} dias em comum. Variações acima de{" "}
           {Math.round(m.max_daily_move * 100)}% num dia (grupamentos, desdobramentos) são descartadas.
         </p>
@@ -318,8 +323,8 @@ function Method({ net, events }: { net: MarketNetwork; events?: MacroEvents }) {
         </p>
         <p>
           Limitações: o BOVA11 contém as próprias ações, o que puxa as correlações com ele para cima; o dólar é a PTAX do Banco
-          Central, fixada por volta das 13h, e não o fechamento; o minério de ferro ficou de fora por falta de série diária
-          pública e gratuita. Correlação é associação, não causa, e muda com o tempo. Não é recomendação de investimento.
+          Central, fixada por volta das 13h, e não o fechamento; o minério é o contrato principal da bolsa de Dalian, em yuan, que fecha
+          antes da abertura da B3, some nos feriados chineses e pode dar um degrau quando o vencimento principal muda. Correlação é associação, não causa, e muda com o tempo. Não é recomendação de investimento.
         </p>
         <p>
           O <b className="text-ink">caminho de contágio</b> é o trajeto pela árvore (Dijkstra com a distância de Mantegna; numa árvore
@@ -329,7 +334,7 @@ function Method({ net, events }: { net: MarketNetwork; events?: MacroEvents }) {
         {e && (
           <p>
             <b className="text-ink">Eventos macro</b>, atualizados todo dia: reuniões do Copom (API do Banco Central; o comunicado sai
-            depois do fechamento, então o dia 0 é o pregão seguinte), choques do Brent e do dólar (≥ {e.shock_sigmas} desvios dos{" "}
+            depois do fechamento, então o dia 0 é o pregão seguinte), choques do Brent, do dólar e do minério (≥ {e.shock_sigmas} desvios dos{" "}
             {e.shock_lookback} retornos anteriores) e picos de notícias sobre o Brasil no GDELT (≥ {e.news_sigmas} desvios acima
             dos {e.news_lookback} dias anteriores). Choques e picos em dias seguidos contam como um só. A reação de cada ativo é o
             retorno além da sua própria média (modelo de média constante, {e.estimation_sessions} pregões), somado em [
@@ -339,14 +344,15 @@ function Method({ net, events }: { net: MarketNetwork; events?: MacroEvents }) {
           </p>
         )}
         <p>
-          Fontes: COTAHIST da B3, Brent da EIA (via FRED), PTAX e Copom do Banco Central e eventos do GDELT Project.
+          Fontes: COTAHIST da B3, Brent da EIA (via FRED), PTAX e Copom do Banco Central, minério da bolsa de Dalian (via
+          Sina Finance) e eventos do GDELT Project.
         </p>
       </div>
     </details>
   );
 }
 
-const ORIGINS = ["BRENT", "USDBRL", "BOVA11"] as const;
+const ORIGINS = ["BRENT", "USDBRL", "IRONORE", "BOVA11"] as const;
 
 /** From a shock's origin to the selected asset, along the tree. */
 function PathPanel({
@@ -451,7 +457,7 @@ function PathPanel({
   );
 }
 
-const KINDS: (MacroEventKind | null)[] = [null, "copom", "oil", "dollar", "news"];
+const KINDS: (MacroEventKind | null)[] = [null, "copom", "oil", "dollar", "ore", "news"];
 
 function significantOf(e: MacroEvent, net: MarketNetwork) {
   const shares = new Set(net.nodes.filter((n) => n.kind === "stock").map((n) => n.code));
@@ -707,7 +713,7 @@ export function NetworkPage() {
         </p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">Rede do mercado</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted">
-          Quem anda com quem na bolsa: as ações mais negociadas, o Ibovespa, o petróleo e o dólar, ligados pelos pares que mais se
+          Quem anda com quem na bolsa: as ações mais negociadas, o Ibovespa, o petróleo, o dólar e o minério, ligados pelos pares que mais se
           movem juntos no último ano.
         </p>
       </div>

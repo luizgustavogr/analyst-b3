@@ -133,22 +133,23 @@ class ImpactArgs(BaseModel):
 
 
 class NetworkArgs(BaseModel):
-    ativo: str = Field(description="ticker, empresa, 'Ibovespa', 'Brent' ou 'dólar'")
+    ativo: str = Field(description="ticker, empresa, 'Ibovespa', 'Brent', 'dólar' ou 'minério'")
     comparar_com: list[str] | None = Field(
         default=None,
         description="outros ativos para ver a correlação, ex.: ['PRIO3', 'Brent']; "
-        "Ibovespa, Brent e dólar já vêm sempre",
+        "Ibovespa, Brent, dólar e minério já vêm sempre",
     )
 
 
 class PathArgs(BaseModel):
-    origem: str = Field(description="de onde parte o choque, ex.: 'Brent', 'dólar', 'PETR4'")
+    origem: str = Field(description="de onde parte o choque, ex.: 'Brent', 'minério', 'PETR4'")
     destino: str = Field(description="ativo de chegada, ex.: 'ITUB4', 'Itaú'")
 
 
 class MacroArgs(BaseModel):
     tipo: str | None = Field(
-        default=None, description="'copom', 'petróleo', 'dólar' ou 'notícias'; vazio = todos"
+        default=None,
+        description="'copom', 'petróleo', 'dólar', 'minério' ou 'notícias'; vazio = todos",
     )
     data: str | None = Field(
         default=None,
@@ -156,7 +157,7 @@ class MacroArgs(BaseModel):
     )
     ativo: str | None = Field(
         default=None,
-        description="ação, empresa, 'Ibovespa', 'Brent' ou 'dólar' cuja reação mostrar",
+        description="ação, empresa, 'Ibovespa', 'Brent', 'dólar' ou 'minério' cuja reação mostrar",
     )
 
 
@@ -359,9 +360,10 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
         codes = set(market.kinds)
         code = network_query.resolve(ativo, codes)
         if code is None:
+            shares = sum(1 for k in market.kinds.values() if k == "stock")
             return (
-                f"ERRO: {ativo!r} não está na rede (as {len(codes) - 3} ações mais negociadas, "
-                "Ibovespa, Brent e dólar)"
+                f"ERRO: {ativo!r} não está na rede (as {shares} ações mais negociadas, "
+                "Ibovespa, Brent, dólar e minério de ferro)"
             )
         others = [network_query.resolve(c, codes) for c in comparar_com or []]
         missing = [c for c, r in zip(comparar_com or [], others, strict=True) if r is None]
@@ -427,9 +429,9 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
         # The method note goes last: the trace keeps only a result's first characters.
         method = (
             "Reação = retorno além da média do próprio ativo (média constante, 120 pregões), "
-            "somado em [-1, +1] em torno do dia 0; |z| >= 2 = significativo. Choques: Brent ou "
-            "dólar >= 3 desvios num dia; picos de notícias: GDELT >= 3 desvios acima dos 60 dias "
-            "anteriores. Associação, não prova de causa."
+            "somado em [-1, +1] em torno do dia 0; |z| >= 2 = significativo. Choques: Brent, "
+            "dólar ou minério >= 3 desvios num dia; picos de notícias: GDELT >= 3 desvios acima "
+            "dos 60 dias anteriores. Associação, não prova de causa."
         )
         return "\n".join([*lines, method])
 
@@ -514,22 +516,25 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
         tool(
             rede_mercado,
             NetworkArgs,
-            "Rede do mercado no último ano: correlação de um ativo com Ibovespa, Brent, dólar "
-            "e outras ações, sua comunidade e centralidade. Use para 'anda mais com X ou Y?'.",
+            "Rede do mercado no último ano: correlação de um ativo com Ibovespa, Brent, dólar, "
+            "minério de ferro e outras ações, sua comunidade e centralidade. Use para "
+            "'anda mais com X ou Y?'.",
         ),
         tool(
             caminho_contagio,
             PathArgs,
             "Caminho de contágio na rede do mercado: a cadeia de ativos mais correlacionados "
-            "que liga uma origem (Brent, dólar, uma ação) a um destino, com a força de cada elo. "
+            "que liga uma origem (Brent, dólar, minério, uma ação) a um destino, com a força de "
+            "cada elo. "
             "Use para 'como um choque no petróleo chega ao Itaú?'.",
         ),
         tool(
             evento_macro,
             MacroArgs,
-            "Eventos macro do último ano (reuniões do Copom, choques do petróleo e do dólar, "
-            "picos de notícias sobre o Brasil) e como as ações reagiram a cada um. Use para "
-            "'como o Itaú reagiu ao último Copom?' ou 'o que caiu no choque do petróleo?'.",
+            "Eventos macro do último ano (reuniões do Copom, choques do petróleo, do dólar e do "
+            "minério, picos de notícias sobre o Brasil) e como as ações reagiram a cada um. "
+            "Use para 'como o Itaú reagiu ao último Copom?' ou "
+            "'o que caiu no choque do petróleo?'.",
         ),
         tool(
             calculadora,

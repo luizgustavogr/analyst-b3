@@ -5,7 +5,7 @@ Task sync_prices (daily, Celery Beat; also run by hand to backfill):
   first year an event or the market network needs to today. Past years come
   from the yearly file once; recent sessions from the daily files, so the
   ~100 MB current-year file is downloaded only when many sessions are missing.
-- Brent and the dollar (app/market/macro.py), for the market network.
+- Brent, the dollar and iron ore (app/market/macro.py), for the market network.
 - Payouts, when market data is on (MARKET_DATA_ENABLED): each ticker's whole
   history, once a day, counted against the dados-b3 daily limit like any query.
 
@@ -280,7 +280,24 @@ def sync_macro(db: Session, http: httpx.Client, day: date) -> dict[str, int]:
             for p in points
         ],
     )
-    return {s: sum(1 for p in points if p.series == s) for s in macro.MACRO_SERIES}
+    return {s: sum(1 for p in points if p.series == s) for s in (macro.BRENT, macro.USDBRL)}
+
+
+def sync_ore(db: Session, http: httpx.Client, day: date) -> int:
+    """Iron ore since the first year needed. One request answers the whole history
+    (about 3,000 sessions since 2013); kept apart so its unofficial feed fails alone."""
+    start = date(first_year_needed(db, day), 1, 1)
+    response = http.get(macro.ORE_URL)
+    response.raise_for_status()
+    points = [p for p in macro.parse_ore(response.json()) if start <= p.day <= day]
+    _upsert_closes(
+        db,
+        [
+            {"ticker": p.series, "trade_date": p.day, "close": p.value, "volume": None}
+            for p in points
+        ],
+    )
+    return len(points)
 
 
 @celery_app.task(name="collect.sync_prices")
@@ -298,6 +315,13 @@ def sync_prices() -> dict[str, Any]:
             log.warning("macro_sync_failed", error=repr(exc))
             db.rollback()
             macro_rows = {"failed": 1}
+        try:
+            with macro.macro_client(timeout) as http:
+                macro_rows[macro.IRON_ORE] = sync_ore(db, http, day)
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("ore_sync_failed", error=repr(exc))
+            db.rollback()
+            macro_rows[macro.IRON_ORE] = -1
         payouts = sync_payouts(db, day)
     log.info("prices_synced", closes=closes, macro=macro_rows, payouts=payouts)
     return {"closes": closes, "macro": macro_rows, "payouts": payouts}

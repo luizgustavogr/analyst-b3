@@ -426,10 +426,10 @@ class DailyPrice(Base):
     """A daily close: B3 shares from COTAHIST (app/market/cotahist.py) and macro series.
 
     Every round-lot share is kept (the market network ranks them by volume), plus
-    BOVA11 and two macro series under codes no B3 ticker can take (B3 tickers end
-    in digits): BRENT (US$/barrel, EIA) and USDBRL (PTAX, Banco Central), see
-    app/market/macro.py. Share prices are as traded: not adjusted for payouts or
-    splits (app/impact/study.py handles both).
+    BOVA11 and three macro series under codes no B3 ticker can take (B3 tickers end
+    in digits): BRENT (US$/barrel, EIA), USDBRL (PTAX, Banco Central) and IRONORE
+    (CNY/tonne, Dalian), see app/market/macro.py. Share prices are as traded: not
+    adjusted for payouts or splits (app/impact/study.py handles both).
     """
 
     __tablename__ = "daily_prices"

@@ -4,6 +4,7 @@ export const KIND_LABELS: Record<MacroEventKind, string> = {
   copom: "Copom",
   oil: "Petróleo",
   dollar: "Dólar",
+  ore: "Minério",
   news: "Notícias",
 };
 

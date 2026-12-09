@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.cvm.scope import COMPANIES
 from app.db.models import DailyPrice
 from app.market.cotahist import BENCHMARK
-from app.market.macro import BRENT, MACRO_SERIES, USDBRL
+from app.market.macro import BRENT, IRON_ORE, MACRO_SERIES, USDBRL
 from app.network.graph import Network, build_network
 
 WINDOW_SESSIONS = 252  # one year of B3 sessions
@@ -114,14 +114,16 @@ def market_network(db: Session) -> MarketNetwork | None:
             return _cache[end]
 
     shares = pick_shares(db, sessions[1], end, len(sessions) - 1)
-    codes = [*sorted(shares, key=lambda t: -shares[t]), BENCHMARK, BRENT, USDBRL]
+    codes = [*sorted(shares, key=lambda t: -shares[t]), BENCHMARK, BRENT, USDBRL, IRON_ORE]
     returns = returns_matrix(db, codes, sessions)
     # A macro series with no data yet (sync failed) leaves rather than sits unlinked.
     keep = [j for j in range(len(codes)) if np.count_nonzero(~np.isnan(returns[:, j])) > 0]
     codes = [codes[j] for j in keep]
     returns = returns[:, keep]
 
-    kinds = {c: "stock" for c in shares} | {BENCHMARK: "index", BRENT: "macro", USDBRL: "macro"}
+    kinds = (
+        {c: "stock" for c in shares} | {BENCHMARK: "index"} | dict.fromkeys(MACRO_SERIES, "macro")
+    )
     result = MarketNetwork(
         start=sessions[1],
         end=end,

@@ -48,7 +48,7 @@ class ReactionOut(BaseModel):
 
 class EventOut(BaseModel):
     id: str
-    kind: str  # copom, oil, dollar, news
+    kind: str  # copom, oil, dollar, ore, news
     day: date
     effective_on: date
     title: str
