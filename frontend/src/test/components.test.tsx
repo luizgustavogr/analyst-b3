@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
@@ -390,6 +390,42 @@ describe("home and guide", () => {
     );
     expect(screen.getByRole("link", { name: /Começar a perguntar/ })).toHaveAttribute("href", "/perguntas");
     expect(screen.getByRole("heading", { name: "Como funciona" })).toBeInTheDocument();
+  });
+
+  it("the home page teaches every tab, each linked to it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    const { MemoryRouter } = await import("react-router");
+    const { HomePage } = await import("../pages/HomePage");
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    );
+    const guide = screen.getByRole("region", { name: "Como usar a plataforma?" });
+    const links = within(guide)
+      .getAllByRole("link")
+      .map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Início", "/"],
+      ["Perguntas", "/perguntas"],
+      ["Fórum", "/forum"],
+      ["Impacto", "/impacto"],
+      ["Rede", "/rede"],
+      ["Operação", "/operacao"],
+    ]);
+  });
+
+  it("the tabs show only their names, no key hints", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { headers: { "Content-Type": "application/json" } })));
+    const { MemoryRouter } = await import("react-router");
+    const { Layout } = await import("../components/Layout");
+    renderWithClient(
+      <MemoryRouter>
+        <Layout />
+      </MemoryRouter>,
+    );
+    const tabs = within(screen.getByRole("navigation")).getAllByRole("link");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Início", "Perguntas", "Fórum", "Impacto", "Rede", "Operação"]);
   });
 
   it("'Como usar' starts open, collapses, and remembers it", async () => {
