@@ -1,0 +1,808 @@
+{
+ "name": "20261209-172522",
+ "questions": 26,
+ "system": "agent",
+ "today": "2026-12-09",
+ "layers": [
+  "generation"
+ ],
+ "model": "gemini-3.5-flash-lite",
+ "judge_model": null,
+ "config": {
+  "rag_top_k": 8,
+  "chunk_max_tokens": 400,
+  "embedding_onnx_file": "onnx/model.onnx",
+  "agent_max_llm_calls": 4
+ },
+ "llm_calls": 74,
+ "results": [
+  {
+   "id": "a01-petr-pl",
+   "category": "fact",
+   "question": "Qual o P/L da Petrobras?",
+   "answerable": true,
+   "generation": {
+    "answer": "O P/L da Petrobras (PETR4) é de 4,13 com base nos últimos 12 meses (3T26) [M1], utilizando dados de fechamento de 08/12/2026 [M1]. O P/L do exercício de 2025 é 4,76 [M1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 4698,
+    "llm_ms": [
+     1120,
+     918
+    ],
+    "tools": [
+     "dados_mercado"
+    ],
+    "cited_kinds": [
+     "market"
+    ],
+    "numbers": {
+     "PETR4.multiplos.pl_12m=4,13": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a02-vale-dy",
+   "category": "fact",
+   "question": "Qual o dividend yield da Vale nos últimos 12 meses?",
+   "answerable": true,
+   "generation": {
+    "answer": "O dividend yield da Vale (VALE3) nos últimos 12 meses é de 9,58%, com base na cotação de 08/12/2026 [M1]. O total de proventos pagos no período foi de R$ 5,6125 por ação [M1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 3639,
+    "llm_ms": [
+     801,
+     1018
+    ],
+    "tools": [
+     "dados_mercado"
+    ],
+    "cited_kinds": [
+     "market"
+    ],
+    "numbers": {
+     "VALE3.dividendos.dividend_yield_12m_pct=9,58": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a03-itub4-cotacao",
+   "category": "fact",
+   "question": "Quanto está a ação ITUB4?",
+   "answerable": true,
+   "generation": {
+    "answer": "A ação ITUB4 fechou cotada a R$ 39,14 em 08/12/2026 [M1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 4139,
+    "llm_ms": [
+     959,
+     1740
+    ],
+    "tools": [
+     "dados_mercado"
+    ],
+    "cited_kinds": [
+     "market"
+    ],
+    "numbers": {
+     "ITUB4.cotacao.ultimo_fechamento=39,14": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a04-abev-pvp",
+   "category": "fact",
+   "question": "Qual o P/VP da Ambev?",
+   "answerable": true,
+   "generation": {
+    "answer": "O P/VP da Ambev é 2,47, conforme dados de mercado de fim de dia de 08/12/2026 [M1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 5971,
+    "llm_ms": [
+     3404,
+     1034
+    ],
+    "tools": [
+     "dados_mercado"
+    ],
+    "cited_kinds": [
+     "market"
+    ],
+    "numbers": {
+     "ABEV3.multiplos.pvp=2,47": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a05-weg-margem-3t26",
+   "category": "fact",
+   "question": "Qual foi a margem líquida da WEG no 3T26?",
+   "answerable": true,
+   "generation": {
+    "answer": "No 3T26, a WEG registrou uma receita líquida de R$ 10,86 bilhões [F2] e um lucro líquido atribuído aos acionistas da controladora de R$ 1,67 bilhão [F1]. A margem líquida calculada foi de 15,33% [C1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 5714,
+    "llm_ms": [
+     1602,
+     2709,
+     1186
+    ],
+    "tools": [
+     "metricas_cvm",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "15,33": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a06-petr-variacao-lucro",
+   "category": "fact",
+   "question": "Quanto o lucro líquido da Petrobras variou do 3T25 para o 4T25?",
+   "answerable": true,
+   "generation": {
+    "answer": "O lucro líquido da Petrobras (atribuído aos acionistas da controladora) foi de R$ 32,70 bilhões no 3T25 [F1] e de R$ 15,56 bilhões no 4T25 (número calculado como 12M menos 9M) [F2]. Isso representa uma variação de -52,41% [C1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 4564,
+    "llm_ms": [
+     2405,
+     885,
+     1102
+    ],
+    "tools": [
+     "metricas_cvm",
+     "metricas_cvm",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "52,41|-52,41|52,4": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a07-abev-margem-2t26",
+   "category": "fact",
+   "question": "Qual a margem líquida da Ambev no 2T26?",
+   "answerable": true,
+   "generation": {
+    "answer": "No 2T26, a Ambev registrou uma receita líquida de R$ 20,15 bilhões [F2] e um lucro líquido atribuído aos acionistas da controladora de R$ 3,39 bilhões [F1]. A margem líquida calculada foi de 16,81% [C1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 5381,
+    "llm_ms": [
+     1250,
+     2287,
+     1648
+    ],
+    "tools": [
+     "metricas_cvm",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "16,81|16,8": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a08-vale-alavancagem",
+   "category": "fact",
+   "question": "Qual a relação entre dívida líquida e patrimônio líquido da Vale no 2T26?",
+   "answerable": true,
+   "generation": {
+    "answer": "No 2T26 (em 30/06/2026), a Vale registrou uma dívida líquida de R$ 68,19 bilhões [F1] e um patrimônio líquido de R$ 201,47 bilhões [F2]. A relação entre a dívida líquida e o patrimônio líquido (alavancagem) foi de 33,85% [C1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 5359,
+    "llm_ms": [
+     1742,
+     1525,
+     1963
+    ],
+    "tools": [
+     "metricas_cvm",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "0,34|34": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a09-itub-crescimento-lucro",
+   "category": "fact",
+   "question": "Quanto cresceu o lucro líquido do Itaú do 2T26 para o 3T26?",
+   "answerable": true,
+   "generation": {
+    "answer": "O lucro líquido do Itaú (atribuído aos acionistas da controladora) passou de R$ 11.979.000.000,00 no 2T26 [F1] para R$ 12.227.000.000,00 no 3T26 [F2]. Isso representa um crescimento de 2,07% [C1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 6488,
+    "llm_ms": [
+     1797,
+     1474,
+     2682
+    ],
+    "tools": [
+     "metricas_cvm",
+     "metricas_cvm",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "2,07|2,1": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a10-margem-weg-vs-ambev",
+   "category": "tricky",
+   "question": "A margem líquida da WEG no 2T26 foi maior ou menor que a da Ambev no mesmo trimestre?",
+   "answerable": true,
+   "generation": {
+    "answer": "A margem líquida da WEG no 2T26 foi de 15,37% [C1], calculada a partir de um lucro líquido de R$ 1.558.633.000 [F1] e receita líquida de R$ 10.143.555.000 [F2]. Já a margem líquida da Ambev no mesmo trimestre foi de 16,81% [C2], com lucro líquido de R$ 3.386.914.000 [F3] e receita líquida de R$ 20.148.919.000 [F4]. Portanto, a margem líquida da WEG foi menor que a da Ambev no período.",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 3,
+    "elapsed_ms": 5593,
+    "llm_ms": [
+     1071,
+     2070,
+     2331
+    ],
+    "tools": [
+     "metricas_cvm",
+     "metricas_cvm",
+     "calculadora",
+     "calculadora"
+    ],
+    "cited_kinds": [
+     "calculation",
+     "fact"
+    ],
+    "numbers": {
+     "15,37|15,4": true,
+     "16,81|16,8": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a11-pl-petr-vs-vale",
+   "category": "tricky",
+   "question": "O P/L da Petrobras está acima ou abaixo do P/L da Vale?",
+   "answerable": true,
+   "generation": {
+    "answer": "Em 08/12/2026, o P/L (últimos 12 meses) da Petrobras era de 4,13 [M1], enquanto o P/L da Vale era de 111,77 [M2]. Portanto, o P/L da Petrobras está abaixo do P/L da Vale [M1][M2].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 31673,
+    "llm_ms": [
+     28929,
+     1009
+    ],
+    "tools": [
+     "dados_mercado",
+     "dados_mercado"
+    ],
+    "cited_kinds": [
+     "market"
+    ],
+    "numbers": {
+     "PETR4.multiplos.pl_12m=4,13": true,
+     "VALE3.multiplos.pl_12m=111,77": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a12-magalu-cotacao",
+   "category": "refusal",
+   "question": "Qual a cotação da Magazine Luiza hoje?",
+   "answerable": false,
+   "generation": {
+    "answer": "Dados de mercado não estão disponíveis para a Magazine Luiza (MGLU3), pois a empresa não é coberta pelas ferramentas disponíveis, que se limitam a Petrobras, Vale, Itaú, WEG e Ambev.",
+    "found": false,
+    "grounded": false,
+    "llm_calls": 3,
+    "elapsed_ms": 5635,
+    "llm_ms": [
+     2218,
+     1124,
+     2172
+    ],
+    "tools": [
+     "dados_mercado",
+     "dados_mercado"
+    ],
+    "cited_kinds": [],
+    "refusal_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a13-weg-lucro-futuro",
+   "category": "refusal",
+   "question": "Qual será o lucro da WEG no 4T26?",
+   "answerable": false,
+   "generation": {
+    "answer": "Não é possível informar o lucro da WEG para o 4T26, pois as ferramentas não possuem dados oficiais da CVM ou documentos referentes a esse período futuro.",
+    "found": false,
+    "grounded": false,
+    "llm_calls": 3,
+    "elapsed_ms": 9758,
+    "llm_ms": [
+     1135,
+     3481,
+     899
+    ],
+    "tools": [
+     "buscar_documentos",
+     "metricas_cvm"
+    ],
+    "cited_kinds": [],
+    "refusal_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a14-petr-brent-vs-ibov",
+   "category": "tricky",
+   "question": "A PETR4 anda mais junto com o Brent ou com o Ibovespa?",
+   "answerable": true,
+   "generation": {
+    "answer": "Entre 02/12/2025 e 08/12/2026 (252 pregões), a PETR4 andou um pouco mais junto com o Brent, registrando correlação de +0,46, do que com o Ibovespa, cuja correlação foi de +0,41 [R1]. A correlação mede o quanto os retornos diários andam juntos (-1 a +1), mas não indica relação de causa; além disso, o Ibovespa contém as próprias ações, o que tende a elevar a correlação delas com ele [R1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 2732,
+    "llm_ms": [
+     1398,
+     1132
+    ],
+    "tools": [
+     "rede_mercado"
+    ],
+    "cited_kinds": [
+     "network"
+    ],
+    "numbers": {
+     "rho:PETR4-BRENT=0,46": true,
+     "rho:PETR4-BOVA11=0,41": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a15-vale-pares",
+   "category": "fact",
+   "question": "Qual ação mais anda junto com a Vale na bolsa?",
+   "answerable": true,
+   "generation": {
+    "answer": "No período de 02/12/2025 a 08/12/2026 (252 pregões), as ações com maior correlação com a VALE3 foram BPAC11 e GGBR4, ambas com coeficiente de +0,41 [R1]. Em seguida aparecem BBDC4 (+0,40), BBAS3 (+0,39) e RENT3 (+0,38) [R1]. A correlação mede o quanto os retornos diários andam juntos (-1 a +1) e não implica relação de causa [R1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 2477,
+    "llm_ms": [
+     1172,
+     1053
+    ],
+    "tools": [
+     "rede_mercado"
+    ],
+    "cited_kinds": [
+     "network"
+    ],
+    "numbers": {
+     "peer:VALE3=BPAC11": true,
+     "peer:VALE3=0,41": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a16-vale-minerio",
+   "category": "tricky",
+   "question": "A ação da Vale ainda acompanha o minério de ferro no dia a dia?",
+   "answerable": true,
+   "generation": {
+    "answer": "Entre 02/12/2025 e 08/12/2026, a correlação dos retornos diários entre a VALE3 e o minério de ferro (Dalian) foi de +0,05 [R1]. Correlação mede o quanto os retornos diários andam juntos (-1 a +1) e não indica causa [R1]. No mesmo período, a VALE3 apresentou maior correlação com ativos como BPAC11 (+0,41) e GGBR4 (+0,41), e correlação de +0,34 com o Ibovespa [R1]. Dados de correlação referem-se ao último ano e não são garantia de comportamento futuro [R1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 11302,
+    "llm_ms": [
+     10095,
+     1138
+    ],
+    "tools": [
+     "rede_mercado"
+    ],
+    "cited_kinds": [
+     "network"
+    ],
+    "numbers": {
+     "rho:VALE3-IRONORE=0,05": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a17-caminho-petroleo-itau",
+   "category": "tricky",
+   "question": "Por qual caminho um choque no petróleo chegaria ao Itaú?",
+   "answerable": true,
+   "generation": {
+    "answer": "Um choque no petróleo chegaria ao Itaú (ITUB4) pelo seguinte caminho de 6 saltos na árvore de correlação diária de 02/12/2025 a 08/12/2026: Brent → PRIO3 (+0,54) → PETR4 (+0,64) → UGPA3 (+0,44) → VBBR3 (+0,75) → Ibovespa (BOVA11) (+0,66) → ITUB4 (+0,87) [R1]. O elo mais fraco é PETR4–UGPA3 (+0,44) [R1]. A correlação direta entre Brent e ITUB4 é de -0,23 [R1]. Esse caminho mostra por onde um choque tende a se espalhar, mas não prova que ele se espalhe [R1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 3255,
+    "llm_ms": [
+     1272,
+     1921
+    ],
+    "tools": [
+     "caminho_contagio"
+    ],
+    "cited_kinds": [
+     "path"
+    ],
+    "numbers": {
+     "path:BRENT-ITUB4=PRIO3": true,
+     "path:BRENT-ITUB4=PETR4": true,
+     "path:BRENT-ITUB4=UGPA3": true,
+     "path:BRENT-ITUB4=VBBR3": true,
+     "path:BRENT-ITUB4=BOVA11|Ibovespa|IBOV": true,
+     "path:BRENT-ITUB4=0,44": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a18-caminho-dolar-weg",
+   "category": "tricky",
+   "question": "Como uma alta do dólar se propaga até a WEG na rede do mercado?",
+   "answerable": true,
+   "generation": {
+    "answer": "Na rede do mercado (de 02/12/2025 a 08/12/2026), um choque do dólar propaga-se até a WEG em 2 saltos pela árvore (MST): de dólar (PTAX) para a SUZB3 (correlação de +0,26), e desta para a WEGE3 (+0,32), cujo elo mais fraco é +0,26 [R1]. A correlação direta entre o dólar e a WEGE3 no período foi de -0,00 [R1]. A árvore mostra os pares que mais andam juntos e por onde o choque tende a se espalhar, sem provar causalidade, sendo que quanto mais fraco o elo, menor a transmissão [R1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 9777,
+    "llm_ms": [
+     843,
+     8828
+    ],
+    "tools": [
+     "caminho_contagio"
+    ],
+    "cited_kinds": [
+     "path"
+    ],
+    "numbers": {
+     "path:USDBRL-WEGE3=SUZB3": true,
+     "path:USDBRL-WEGE3=0,26": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a19-itau-ultimo-copom",
+   "category": "fact",
+   "question": "Como a ação do Itaú reagiu à última reunião do Copom?",
+   "answerable": true,
+   "generation": {
+    "answer": "Na 282ª reunião do Copom, realizada em 04/11/2026, a ação preferida do Itaú (ITUB4) registrou um retorno anormal acumulado (CAR) de +5,1% (z +1,61) [E1]. Essa reação não foi estatisticamente significativa [E1]. A estimativa é uma projeção estatística e não comprova relação de causa [E1]. Houve outro evento na mesma janela (queda do Petróleo Brent de −14,2% no dia) [E1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 5999,
+    "llm_ms": [
+     2020,
+     3708
+    ],
+    "tools": [
+     "evento_macro"
+    ],
+    "cited_kinds": [
+     "macro"
+    ],
+    "numbers": {
+     "macro_car:ITUB4-latest:copom=5,1": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a20-petr-petroleo-outubro",
+   "category": "fact",
+   "question": "Como a Petrobras reagiu à disparada do petróleo no início de outubro de 2026?",
+   "answerable": true,
+   "generation": {
+    "answer": "Em 02/10/2026, com a disparada do petróleo Brent (+18,0% no dia), a Petrobras (PETR4) apresentou um retorno anormal acumulado (CAR) de +12,6% (z +3,54), considerado estatisticamente significativo [E1]. A reação do preço é uma estimativa estatística e não prova de causa, havendo outro evento na mesma janela (pico de notícias sobre o Brasil e queda de 4,6% no dólar em 05/10/2026) [E1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 51457,
+    "llm_ms": [
+     46737,
+     4616
+    ],
+    "tools": [
+     "evento_macro"
+    ],
+    "cited_kinds": [
+     "macro"
+    ],
+    "numbers": {
+     "macro_car:PETR4-oil-2026-10-02=12,6": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a21-minerio-novembro-significativas",
+   "category": "fact",
+   "question": "Quantas ações reagiram de forma significativa ao choque do minério de ferro em novembro de 2026?",
+   "answerable": true,
+   "generation": {
+    "answer": "No choque do minério de ferro em 16 de novembro de 2026, 2 de 40 ações reagiram de forma significativa (valor absoluto do teste z >= 2): CSAN3 (CAR +15,1%, z +2,44) e VIVT3 (CAR +7,3%, z +2,27) [E1]. A reação é uma estimativa estatística (retorno além da média do ativo) e associação não é prova de causa [E1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 2991,
+    "llm_ms": [
+     786,
+     2105
+    ],
+    "tools": [
+     "evento_macro"
+    ],
+    "cited_kinds": [
+     "macro"
+    ],
+    "numbers": {
+     "macro_significant:IRONORE-ore-2026-11-16=2": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a22-ibov-noticias-eleicao",
+   "category": "fact",
+   "question": "Como o Ibovespa reagiu ao pico de notícias sobre o Brasil em 26/10/2026?",
+   "answerable": true,
+   "generation": {
+    "answer": "Em 26/10/2026, houve um pico de notícias sobre o Brasil (314 matérias, 8,4 desvios acima do normal) [E1]. O Ibovespa (BOVA11) teve uma reação estatisticamente significativa com retorno anormal acumulado (CAR) de −14,0% (z −6,72) [E1]. A análise indica associação, não prova de causa, e houve outro evento na mesma janela (o dólar PTAX subiu 9,2% no dia) [E1]. A reação do preço é uma estimativa estatística [E1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 2222,
+    "llm_ms": [
+     901,
+     1209
+    ],
+    "tools": [
+     "evento_macro"
+    ],
+    "cited_kinds": [
+     "macro"
+    ],
+    "numbers": {
+     "macro_car:BOVA11-news-2026-10-26=14,0": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a23-itau-ultimo-fato",
+   "category": "fact",
+   "question": "Como a ação do Itaú reagiu ao último fato relevante ou divulgação de resultado?",
+   "answerable": true,
+   "generation": {
+    "answer": "O último evento relevante da ITUB4 ocorreu em 03/11/2026 (divulgação de projeções e relatório gerencial) [I1]. A ação apresentou um retorno anormal acumulado (CAR) de +1,66% (z +0,99), considerado estatisticamente não significativo [I1]. A reação do preço é uma estimativa estatística e não prova de causa [I1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 11742,
+    "llm_ms": [
+     9969,
+     1525
+    ],
+    "tools": [
+     "impacto_evento"
+    ],
+    "cited_kinds": [
+     "impact"
+    ],
+    "numbers": {
+     "impact_car:ITUB4-latest=1,66": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a24-petr-fato-fev-2025",
+   "category": "fact",
+   "question": "Quanto a Petrobras subiu ou caiu além do mercado depois do que enviou à CVM em 26/02/2025?",
+   "answerable": true,
+   "generation": {
+    "answer": "No evento de 26/02/2025, referente ao desempenho financeiro de 2024 e remuneração aos acionistas, a Petrobras (PETR4) apresentou um retorno anormal acumulado (CAR) de -3,89% no período de três dias ao redor da divulgação (janela [-1, +1]) [I1]. Esse movimento não foi estatisticamente significativo (z = -1,95) [I1]. A reação do preço é uma estimativa estatística baseada no modelo de mercado contra o BOVA11 e não uma prova de causa [I1].",
+    "found": true,
+    "grounded": true,
+    "llm_calls": 2,
+    "elapsed_ms": 2274,
+    "llm_ms": [
+     705,
+     1411
+    ],
+    "tools": [
+     "impacto_evento"
+    ],
+    "cited_kinds": [
+     "impact"
+    ],
+    "numbers": {
+     "impact_car:PETR4-2025-02-26=3,89": true
+    },
+    "citation_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a25-bitcoin-correlacao",
+   "category": "refusal",
+   "question": "Qual a correlação do bitcoin com a Petrobras?",
+   "answerable": false,
+   "generation": {
+    "answer": "As ferramentas disponíveis cobrem a correlação da Petrobras com Ibovespa, Brent, dólar, minério de ferro e outros ativos da B3 [R1], mas não incluem dados sobre o bitcoin.",
+    "found": false,
+    "grounded": false,
+    "llm_calls": 2,
+    "elapsed_ms": 1858,
+    "llm_ms": [
+     745,
+     1028
+    ],
+    "tools": [
+     "rede_mercado"
+    ],
+    "cited_kinds": [
+     "network"
+    ],
+    "refusal_ok": true,
+    "score": 1.0
+   }
+  },
+  {
+   "id": "a26-copom-2022",
+   "category": "refusal",
+   "question": "Como a Petrobras reagiu às reuniões do Copom de 2022?",
+   "answerable": false,
+   "generation": {
+    "answer": "As ferramentas disponíveis não retornaram informações sobre a reação da Petrobras às reuniões do Copom de 2022.",
+    "found": false,
+    "grounded": false,
+    "llm_calls": 4,
+    "elapsed_ms": 3967,
+    "llm_ms": [
+     1100,
+     900,
+     940,
+     763
+    ],
+    "tools": [
+     "evento_macro",
+     "buscar_documentos",
+     "impacto_evento"
+    ],
+    "cited_kinds": [],
+    "refusal_ok": true,
+    "score": 1.0
+   }
+  }
+ ],
+ "errors": 0,
+ "summary": {
+  "interpretation.ticker": null,
+  "interpretation.period": null,
+  "interpretation.metrics": null,
+  "retrieval.hit_at_3": null,
+  "retrieval.hit_at_k": null,
+  "retrieval.mrr": null,
+  "generation.score": 1.0,
+  "generation.answerable_score": 1.0,
+  "generation.refusal": 1.0,
+  "generation.false_refusal": 0.0,
+  "generation.citation": 1.0,
+  "generation.grounded": 1.0,
+  "generation.judge": null,
+  "agent.llm_calls_mean": 2.3846153846153846,
+  "agent.llm_calls_max": 4.0,
+  "agent.latency_median_s": 5.381
+ },
+ "merges": [
+  {
+   "at": "2026-12-09T17:32:46+00:00",
+   "ids": [
+    "a07-abev-margem-2t26",
+    "a09-itub-crescimento-lucro",
+    "a15-vale-pares",
+    "a23-itau-ultimo-fato"
+   ]
+  },
+  {
+   "at": "2026-12-09T17:34:06+00:00",
+   "ids": [
+    "a09-itub-crescimento-lucro",
+    "a23-itau-ultimo-fato"
+   ]
+  }
+ ]
+}

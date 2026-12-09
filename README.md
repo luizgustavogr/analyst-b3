@@ -412,12 +412,23 @@ users would see), the latest run was tuned on the same set, and open-text answer
 the answering model itself (the stronger free judges were unavailable). Details and known failures:
 [`baseline.md`](backend/eval/baseline.md), [`latest.md`](backend/eval/latest.md).
 
+The agent has its own set of 26 questions ([`agent_questions.yaml`](backend/eval/agent_questions.yaml)):
+market data, calculations over CVM figures, and since December 2026 the market network, the
+contagion path, macro events and the filings' impact. Those move with every session, so their
+labels are resolved at evaluation time from the same tables the tools read
+([`live.py`](backend/app/eval/live.py)): "did the agent report the correlation, the path or the
+reaction its tool gives today". Latest run: 26/26 right, with the right kind of citation, and both
+out-of-scope questions refused (bitcoin, Copom of 2022), at 2.4 LLM calls and 5.4 s per question
+([`agent-latest.md`](backend/eval/agent-latest.md)). Reading the answers turned up what the score
+can't: the tools wrote z-scores with a decimal point and named overlapping events by their internal
+id; both fixed.
+
 ```bash
 docker compose run --rm dev python -m app.eval run --layers interpretation,retrieval  # no LLM calls
 docker compose run --rm dev python -m app.eval run                    # ~38 Gemini calls
 docker compose run --rm dev python -m app.eval run --into eval/runs/<run>.json  # re-run failures
 docker compose run --rm dev python -m app.eval promote eval/runs/<run>.json --as latest
-docker compose run --rm dev python -m app.eval run --system agent    # agent set (13 questions)
+docker compose run --rm dev python -m app.eval run --system agent    # agent set (26 questions)
 ```
 
 ## Development

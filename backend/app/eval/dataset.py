@@ -28,6 +28,24 @@ class MarketNumber(BaseModel):
     field: str  # key in the trimmed data, e.g. "pl_12m"
 
 
+class LiveLabel(BaseModel):
+    """A figure of our own tables resolved at evaluation time: the market network and the
+    event studies move with every session, so the label is "what the tool gives today".
+
+    rho: correlation of a and b. peer: a's most correlated share (its ticker and rho).
+    path: every asset on the tree path from a to b, and the weakest link's rho.
+    macro_car: a's reaction (CAR, %) to a macro event; event is an id ("oil-2026-10-02")
+    or "latest:<kind>" ("latest:copom"). macro_significant: how many shares reacted
+    significantly to the event. impact_car: a's reaction (CAR, %) to its filing delivered
+    on event (YYYY-MM-DD) or "latest".
+    """
+
+    kind: Literal["rho", "peer", "path", "macro_car", "macro_significant", "impact_car"]
+    a: str
+    b: str | None = None
+    event: str | None = None
+
+
 class ExpectedInterpretation(BaseModel):
     ticker: str | None = None
     period: str | None = None  # as Period.label: "4T25", "2025", "mais recente"
@@ -55,6 +73,7 @@ class EvalQuestion(BaseModel):
     # source the answer must cite (e.g. ["fact", "calculation"] for a margin).
     market_numbers: list[MarketNumber] = Field(default_factory=list)
     cites: list[str] = Field(default_factory=list)
+    live: list[LiveLabel] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def judged_questions_have_a_reference(self) -> "EvalQuestion":

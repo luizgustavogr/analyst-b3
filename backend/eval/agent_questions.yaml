@@ -1,10 +1,14 @@
 # Agent evaluation set: questions /ask can't answer (market data, calculations,
-# multi-step). Written by the system's author, so scores are an upper bound.
+# multi-step, the market network, macro events and filings' impact). Written by the
+# system's author, so scores are an upper bound.
 #
 # numbers: fixed labels (CVM data), computed exactly from company_metrics.
 # market_numbers: resolved at evaluation time from the same daily cache the agent reads
 #   (prices change every day): the check is "the value its source gives today".
-# cites: kinds of source the answer must cite (fact, passage, market, calculation),
+# live: labels resolved at evaluation time from our own tables (network, macro events,
+#   filings' impact), see app/eval/live.py.
+# cites: kinds of source the answer must cite (fact, passage, market, calculation,
+#   impact, network, path, macro),
 #   i.e. that the agent used the right tool and didn't compute "in its head".
 
 # ------------------------------------------------------------------ market data (4)
@@ -94,3 +98,88 @@
   category: refusal
   answerable: false
   note: a future result; no source has it.
+
+# ------------------------------------------------------------------ market network (3)
+- id: a14-petr-brent-vs-ibov
+  question: A PETR4 anda mais junto com o Brent ou com o Ibovespa?
+  category: tricky
+  live: [{kind: rho, a: PETR4, b: BRENT}, {kind: rho, a: PETR4, b: BOVA11}]
+  cites: [network]
+
+- id: a15-vale-pares
+  question: Qual ação mais anda junto com a Vale na bolsa?
+  category: fact
+  live: [{kind: peer, a: VALE3}]
+  cites: [network]
+
+- id: a16-vale-minerio
+  question: A ação da Vale ainda acompanha o minério de ferro no dia a dia?
+  category: tricky
+  live: [{kind: rho, a: VALE3, b: IRONORE}]
+  cites: [network]
+  note: in the year to Dec 2026 the correlation is close to zero; the answer must say so.
+
+# ------------------------------------------------------------------ contagion path (2)
+- id: a17-caminho-petroleo-itau
+  question: Por qual caminho um choque no petróleo chegaria ao Itaú?
+  category: tricky
+  live: [{kind: path, a: BRENT, b: ITUB4}]
+  cites: [path]
+
+- id: a18-caminho-dolar-weg
+  question: Como uma alta do dólar se propaga até a WEG na rede do mercado?
+  category: tricky
+  live: [{kind: path, a: USDBRL, b: WEGE3}]
+  cites: [path]
+
+# ------------------------------------------------------------------ macro events (4)
+- id: a19-itau-ultimo-copom
+  question: Como a ação do Itaú reagiu à última reunião do Copom?
+  category: fact
+  live: [{kind: macro_car, a: ITUB4, event: "latest:copom"}]
+  cites: [macro]
+
+- id: a20-petr-petroleo-outubro
+  question: Como a Petrobras reagiu à disparada do petróleo no início de outubro de 2026?
+  category: fact
+  live: [{kind: macro_car, a: PETR4, event: oil-2026-10-02}]
+  cites: [macro]
+
+- id: a21-minerio-novembro-significativas
+  question: Quantas ações reagiram de forma significativa ao choque do minério de ferro em novembro de 2026?
+  category: fact
+  live: [{kind: macro_significant, a: IRONORE, event: ore-2026-11-16}]
+  cites: [macro]
+
+- id: a22-ibov-noticias-eleicao
+  question: Como o Ibovespa reagiu ao pico de notícias sobre o Brasil em 26/10/2026?
+  category: fact
+  live: [{kind: macro_car, a: BOVA11, event: news-2026-10-26}]
+  cites: [macro]
+  note: the dollar shock of the same day overlaps; a good answer warns about it.
+
+# ------------------------------------------------------------------ filings' impact (2)
+- id: a23-itau-ultimo-fato
+  question: Como a ação do Itaú reagiu ao último fato relevante ou divulgação de resultado?
+  category: fact
+  live: [{kind: impact_car, a: ITUB4, event: latest}]
+  cites: [impact]
+
+- id: a24-petr-fato-fev-2025
+  question: Quanto a Petrobras subiu ou caiu além do mercado depois do que enviou à CVM em 26/02/2025?
+  category: fact
+  live: [{kind: impact_car, a: PETR4, event: "2025-02-26"}]
+  cites: [impact]
+
+# ------------------------------------------------------------------ must refuse (2)
+- id: a25-bitcoin-correlacao
+  question: Qual a correlação do bitcoin com a Petrobras?
+  category: refusal
+  answerable: false
+  note: not in the market network (shares, Ibovespa, Brent, dollar, iron ore).
+
+- id: a26-copom-2022
+  question: Como a Petrobras reagiu às reuniões do Copom de 2022?
+  category: refusal
+  answerable: false
+  note: macro events cover only the network's last year.

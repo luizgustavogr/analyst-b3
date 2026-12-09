@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.eval import report
+from app.eval import live, report
 from app.eval.dataset import EvalQuestion, ExpectedSource
 from app.eval.metrics import first_hit_rank, number_present, numbers_in
 
@@ -122,10 +122,10 @@ def test_agent_question_set_loads_and_requires_citation_kinds():
 
     questions = dataset.load(dataset.AGENT_PATH)
 
-    assert len(questions) == 13
+    assert len(questions) == 26
     answerable = [q for q in questions if q.answerable]
     assert all(q.cites for q in answerable)  # every answer must say which tool it used
-    assert all(q.numbers or q.market_numbers for q in answerable)
+    assert all(q.numbers or q.market_numbers or q.live for q in answerable)
 
 
 def test_summary_reports_agent_cost():
@@ -156,3 +156,36 @@ def test_summary_reports_agent_cost():
 
     assert (s["agent.llm_calls_mean"], s["agent.llm_calls_max"]) == (3.0, 4.0)
     assert s["agent.latency_median_s"] == 9.0
+
+
+@pytest.mark.parametrize(
+    ("token", "answer", "found"),
+    [
+        ("12,6", "a PETR4 subiu 12,6% além da média", True),
+        ("12,6", "CAR de +12,64%", True),
+        ("8,6", "queda de −8,6% no dia", True),  # unicode minus: compared without sign
+        ("0,23", "correlação direta de -0,23", True),
+        ("0,44", "elo mais fraco +0,45", False),
+        ("BOVA11|Ibovespa|IBOV", "passa pelo Ibovespa até o Itaú", True),
+        ("SUZB3", "o dólar chega à WEG pela suzb3", True),
+        ("UGPA3", "Brent → PRIO3 → PETR4 → ITUB4", False),
+    ],
+)
+def test_live_tokens_are_numbers_without_sign_or_names(token, answer, found):
+    assert live.present(token, answer) is found
+
+
+def test_live_labels_validate_their_kind():
+    q = EvalQuestion.model_validate(
+        {
+            "id": "x",
+            "question": "?",
+            "category": "fact",
+            "live": [{"kind": "macro_car", "a": "ITUB4", "event": "latest:copom"}],
+        }
+    )
+    assert q.live[0].event == "latest:copom"
+    with pytest.raises(ValueError):
+        EvalQuestion.model_validate(
+            {"id": "x", "question": "?", "category": "fact", "live": [{"kind": "beta", "a": "X"}]}
+        )
