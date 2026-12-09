@@ -142,3 +142,54 @@ jobs:
           done
           if echo "$headers" | grep -qi '^server: nginx/'; then echo "::error::nginx version exposed"; exit 1; fi
           docker rm -f web
+
+  # A real browser against the whole platform (nginx, API, Postgres) in Docker, the
+  # database filled with synthetic data (backend/tests/e2e_seed.py). Read-only flows,
+  # no LLM: no secrets needed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    env:
+      POSTGRES_PASSWORD: ci
+      RABBITMQ_PASSWORD: ci
+      S3_SECRET_KEY: ci
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the platform
+        run: |
+          cp .env.example .env
+          docker compose up -d --build api web
+          for _ in $(seq 1 60); do
+            curl -fs -o /dev/null http://localhost:8080/api/health/ready && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/api/health/ready
+      - name: Fill the database with synthetic data
+        run: docker compose run --rm -T dev python -m tests.e2e_seed
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: npx playwright test
+      - name: Report and traces of failures
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+      - name: Logs of the platform
+        if: failure()
+        run: docker compose logs --no-color api web migrate | tail -200

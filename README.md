@@ -239,6 +239,20 @@ docker compose run --rm dev python -m app.workers.dlq purge collect --yes
 Replayed messages get a fresh set of retries. A collection job that failed runs again; a
 download that failed is downloaded again.
 
+### Collection health (`/sources`)
+
+```bash
+curl localhost:8000/sources
+```
+
+Every automatic collection with the date of the newest data we hold and whether it is late,
+shown on the operations page ("Saúde das coletas"). A failed run only shows up in the logs;
+here it shows up as data that stopped moving. Each source has its own tolerance: CVM's daily
+collection 2 days, B3 closes and PTAX 5 (weekends, holidays), payouts 3, Brent 14 (FRED publishes
+EIA's series days late), iron ore 10 (Dalian stops for the Chinese holidays; Golden Week is 8
+days), Copom 60 (it meets every ~45 days), GDELT 3 (complete days only). Read from our own
+tables; nothing is fetched.
+
 ## Research agent (`/agent`)
 
 ```bash
@@ -456,7 +470,8 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruf
 suite on every pull request and on pushes to `main`, with Postgres (pgvector) and RabbitMQ as
 services. It needs no secrets: the LLM, CVM, S3 and dados-b3 are faked, so CI spends no Gemini
 quota. Dependencies come from `uv.lock`, and the e5 model (~1.1 GB) is cached between runs. A
-third job checks the frontend: oxlint, TypeScript, Vitest and the production build.
+third job checks the frontend: oxlint, TypeScript, Vitest and the production build. A fourth runs
+the end-to-end tests (below) against the platform built from the commit.
 
 ### Frontend
 
@@ -475,6 +490,24 @@ session); it leads with headline numbers and a bar per document type showing how
 split across the pipeline. Citations in the answer ([F1], [P2]...) jump to their source, which
 opens our copy of the PDF at the cited page, plus the original on CVM. Light and dark themes
 (following the system, or picked in the header); `/` focuses the question.
+
+### End-to-end tests
+
+Playwright opens the platform in a real browser (desktop and phone) against the whole stack:
+nginx, the API and Postgres in Docker (`frontend/e2e/`). It walks the tabs, the home page guide, the
+market network (selecting an asset with the mouse and the keyboard, the contagion path, a macro
+event), the impact chart, the collection health and the slash commands. The flows only read and
+never ask the LLM, so the same suite runs in CI, on a database filled with synthetic data
+(`backend/tests/e2e_seed.py`, which refuses a database that already has prices), and against
+your own data:
+
+```bash
+docker run --rm -v "$PWD/frontend:/src:ro" -e E2E_BASE_URL=http://host.docker.internal:8080 \
+  mcr.microsoft.com/playwright:v1.65.2-noble \
+  sh -c "cp -r /src /app && cd /app && rm -rf node_modules && npm ci && npx playwright test"
+```
+
+The image version follows `@playwright/test` in `package.json` (pinned): the browsers must match it.
 
 ### Backend dependencies
 

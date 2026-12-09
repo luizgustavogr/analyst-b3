@@ -96,6 +96,25 @@ export type DocumentStatus =
 
 export type PanelStatus = DocumentStatus | "superseded" | "archived";
 
+/** GET /sources: the newest data of each automatic collection. */
+export type SourceStatus = "ok" | "late" | "empty";
+
+export interface DataSource {
+  id: string;
+  name: string;
+  provider: string;
+  task: string;
+  latest: string | null;
+  age_days: number | null;
+  max_age_days: number;
+  status: SourceStatus;
+}
+
+export interface DataSources {
+  checked_on: string;
+  sources: DataSource[];
+}
+
 export interface StatusCount {
   doc_type: string;
   status: PanelStatus;
