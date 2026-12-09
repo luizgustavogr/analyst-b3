@@ -137,6 +137,8 @@ describe("OpsPage", () => {
         Promise.resolve(
           url.endsWith("/usage")
             ? Response.json({ calls_today: 400, daily_limit: 450, calls_last_minute: 0, minute_limit: 14, resets_at: "2026-12-04T08:00:00Z" })
+            : url.endsWith("/sources")
+            ? Response.json({ checked_on: "2026-12-09", sources: [] })
             : url.endsWith("/documents/summary")
             ? Response.json([
                 { doc_type: "Press-release", status: "embedded", count: 32 },
@@ -170,6 +172,48 @@ describe("OpsPage", () => {
     );
     expect(screen.getByRole("row", { name: /Press-release/ })).toHaveTextContent("8");
     expect(await screen.findByText("downloads: 3")).toBeInTheDocument();
+  });
+
+  it("flags a late collection with an icon and a label, not color alone", async () => {
+    const { OpsPage } = await import("../pages/OpsPage");
+    const source = (id: string, name: string, latest: string | null, age: number | null, status: string) => ({
+      id,
+      name,
+      provider: "fonte",
+      task: "preços, 07:30",
+      latest,
+      age_days: age,
+      max_age_days: 5,
+      status,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith("/sources")
+            ? Response.json({
+                checked_on: "2026-12-09",
+                sources: [
+                  source("closes", "Cotações", "2026-12-08", 1, "ok"),
+                  source("ore", "Minério de ferro", "2026-11-20", 19, "late"),
+                  source("payouts", "Proventos", null, null, "empty"),
+                ],
+              })
+            : Response.json([]),
+        ),
+      ),
+    );
+
+    renderWithClient(<OpsPage />);
+
+    await screen.findByText("Minério de ferro");
+    const rows = within(screen.getByRole("list", { name: "Fontes" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/Cotações.*08\/12\/2026.*ontem.*Em dia/),
+      expect.stringMatching(/Minério de ferro.*20\/11\/2026.*há 19 dias.*Atrasada/),
+      expect.stringMatching(/Proventos.*nenhum dado.*Sem dados/),
+    ]);
+    expect(screen.getByText(/2 fontes precisam de atenção/)).toBeInTheDocument();
   });
 });
 
@@ -269,7 +313,9 @@ describe("ops panel figures", () => {
         Promise.resolve(
           url.endsWith("/usage")
             ? Response.json({ calls_today: 400, daily_limit: 450, calls_last_minute: 0, minute_limit: 14, resets_at: "2026-12-04T08:00:00Z" })
-            : url.endsWith("/documents/summary")
+            : url.endsWith("/sources")
+              ? Response.json({ checked_on: "2026-12-09", sources: [] })
+              : url.endsWith("/documents/summary")
               ? Response.json([
                   { doc_type: "Press-release", status: "embedded", count: 32 },
                   { doc_type: "Press-release", status: "failed", count: 2 },

@@ -3,7 +3,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import ask, companies, documents, events, forum, health, impact, ingest, network
+from app.api import (
+    ask,
+    companies,
+    documents,
+    events,
+    forum,
+    health,
+    impact,
+    ingest,
+    network,
+    sources,
+)
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.sentry import init_sentry
@@ -37,3 +48,4 @@ app.include_router(forum.router)
 app.include_router(impact.router)
 app.include_router(network.router)
 app.include_router(events.router)
+app.include_router(sources.router)

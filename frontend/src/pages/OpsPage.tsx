@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
-import type { Job, PanelStatus } from "../api/types";
+import type { DataSource, Job, PanelStatus, SourceStatus } from "../api/types";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { ADMIN_TOKEN_KEY } from "../lib/adminToken";
 import { Legend, PipelineChart } from "../components/PipelineChart";
 import { Bone } from "../components/Skeleton";
 import { QuotaTile, StatTile } from "../components/StatTile";
 import { splitByType } from "../lib/pipeline";
-import { JOB_RESULT_LABELS, STATUS_LABELS, formatDateTime } from "../lib/format";
+import { JOB_RESULT_LABELS, STATUS_LABELS, formatDate, formatDateTime } from "../lib/format";
 
 const STATUSES: PanelStatus[] = [
   "pending",
@@ -83,6 +83,82 @@ function JobItem({ job }: { job: Job }) {
 
 const field =
   "mt-1 block w-full rounded-md border border-line-strong bg-panel p-2 text-ink transition-colors duration-150 focus:border-accent focus:outline-none";
+
+const SOURCE_STATUS: Record<SourceStatus, { label: string; icon: string; tone: string }> = {
+  ok: { label: "Em dia", icon: "●", tone: "text-pos" },
+  late: { label: "Atrasada", icon: "▲", tone: "text-danger" },
+  empty: { label: "Sem dados", icon: "○", tone: "text-muted" },
+};
+
+function age(days: number): string {
+  return days === 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
+}
+
+function SourceRow({ s }: { s: DataSource }) {
+  const st = SOURCE_STATUS[s.status];
+  return (
+    <li className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-center">
+      <div>
+        <div className="text-sm text-ink">{s.name}</div>
+        <div className="text-xs text-muted">{s.provider}</div>
+      </div>
+      <div className="text-sm">
+        {s.latest ? (
+          <>
+            <span className="num text-ink">{formatDate(s.latest)}</span>{" "}
+            <span className="text-xs text-muted">· {age(s.age_days ?? 0)}</span>
+          </>
+        ) : (
+          <span className="text-muted">nenhum dado</span>
+        )}
+      </div>
+      <div className="text-xs text-muted" title={`Atrasada se o dado mais recente passar de ${s.max_age_days} dias`}>
+        {s.task} · tolera {s.max_age_days} {s.max_age_days === 1 ? "dia" : "dias"}
+      </div>
+      <div className={`label flex items-center gap-1.5 ${st.tone}`}>
+        <span aria-hidden>{st.icon}</span>
+        {st.label}
+      </div>
+    </li>
+  );
+}
+
+/** Every automatic collection, with its newest data: a failed one shows up here, not only in the logs. */
+function SourcesSection() {
+  const sources = useQuery({ queryKey: ["sources"], queryFn: api.sources });
+  const late = sources.data?.sources.filter((s) => s.status !== "ok").length ?? 0;
+  return (
+    <section aria-labelledby="fontes">
+      <h2 id="fontes" className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
+        Saúde das coletas
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        A data do dado mais recente de cada fonte automática.{" "}
+        {sources.data &&
+          (late
+            ? `${late} ${late === 1 ? "fonte precisa" : "fontes precisam"} de atenção: veja os logs do worker-collect.`
+            : "Todas em dia.")}
+      </p>
+      {sources.isError && <ErrorMessage error={sources.error} />}
+      <ul className="card mt-4 divide-y divide-line" aria-label="Fontes">
+        {sources.isPending &&
+          Array.from({ length: 4 }, (_, i) => (
+            <li key={i} className="flex gap-6 px-4 py-4">
+              <Bone className="h-4 w-40" />
+              <Bone className="h-4 flex-1" />
+            </li>
+          ))}
+        {sources.data?.sources.map((s) => (
+          <SourceRow key={s.id} s={s} />
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted">
+        Cada fonte tem sua tolerância: a B3 não abre em fins de semana e feriados, o FRED publica o Brent com dias de atraso,
+        Dalian para nos feriados chineses e o Copom se reúne a cada ~45 dias.
+      </p>
+    </section>
+  );
+}
 
 export function OpsPage() {
   const queryClient = useQueryClient();
@@ -235,6 +311,8 @@ export function OpsPage() {
           <span className="hidden sm:inline"> Passe o mouse nos títulos para ver o que cada uma significa.</span>
         </p>
       </section>
+
+      <SourcesSection />
 
       <section>
         <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">Ações</h2>
