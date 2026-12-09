@@ -8,7 +8,15 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from app.market.macro import BRENT, USDBRL, parse_brent, parse_ptax, ptax_params
+from app.market.macro import (
+    BRENT,
+    IRON_ORE,
+    USDBRL,
+    parse_brent,
+    parse_ore,
+    parse_ptax,
+    ptax_params,
+)
 from app.network.graph import (
     MIN_OVERLAP,
     build_network,
@@ -150,3 +158,15 @@ def test_parse_ptax():
 def test_resolve(text, code):
     codes = {"PETR4", "PRIO3", "VALE3", "BOVA11", "BRENT", "USDBRL"}
     assert resolve(text, codes) == code
+
+
+def test_parse_ore_takes_the_close_and_skips_bad_rows():
+    rows = [
+        {"d": "2026-12-07", "o": "651.5", "c": "649.000", "s": "650.500"},
+        {"d": "2026-12-08", "c": "0"},
+        {"d": "bad", "c": "1"},
+        {"d": "2026-12-09"},
+    ]
+    assert [(p.series, p.day, p.value) for p in parse_ore(rows)] == [
+        (IRON_ORE, date(2026, 12, 7), Decimal("649.000"))
+    ]

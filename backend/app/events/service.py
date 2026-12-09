@@ -17,7 +17,7 @@ from app.db.models import CopomMeeting, DailyPrice, GdeltDay
 from app.events.detect import Kind, MacroEvent, copom_events, news_spikes, shocks
 from app.events.study import Reaction, react
 from app.market.gdelt import SLOTS_PER_DAY
-from app.market.macro import BRENT, USDBRL
+from app.market.macro import BRENT, IRON_ORE, USDBRL
 from app.network.service import MarketNetwork, market_network
 
 # Prices loaded before the year: the estimation window (130 sessions) and the
@@ -73,6 +73,7 @@ def detect_events(
         *copom_events(meetings),
         *shocks(closes.get(BRENT, []), Kind.OIL, "Petróleo Brent"),
         *shocks(closes.get(USDBRL, []), Kind.DOLLAR, "Dólar (PTAX)"),
+        *shocks(closes.get(IRON_ORE, []), Kind.ORE, "Minério de ferro (Dalian)"),
         *news_spikes(news),
     ]
     in_year = [e for e in events if start <= e.effective_on <= end]

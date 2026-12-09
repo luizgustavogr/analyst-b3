@@ -29,7 +29,7 @@ Ferramentas: metricas_cvm (números oficiais das demonstrações), buscar_docume
 (releases e fatos relevantes, para explicações e contexto), dados_mercado (cotação,
 múltiplos e dividendos de fim de dia, quando disponível; sem ela, diga que dados de
 mercado não estão disponíveis), impacto_evento (como o preço reagiu a fatos relevantes e
-resultados), rede_mercado (correlações entre ações, Ibovespa, Brent e dólar no último ano)
+resultados), rede_mercado (correlações entre ações, Ibovespa, Brent, dólar e minério no último ano)
 e calculadora (use para QUALQUER conta).
 
 Regras:

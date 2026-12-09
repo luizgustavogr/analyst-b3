@@ -49,13 +49,14 @@ IMPACT_DISCLAIMER = (
 
 NETWORK_DISCLAIMER = (
     "Rede do mercado: correlação dos retornos diários do último ano (preços do COTAHIST da B3, "
-    "Brent da EIA, dólar PTAX do Banco Central). Associação, não causa. Não é recomendação de "
-    "investimento."
+    "Brent da EIA, dólar PTAX do Banco Central, minério de ferro da bolsa de Dalian). "
+    "Associação, não causa. Não é recomendação de investimento."
 )
 EVENTS_DISCLAIMER = (
-    "Eventos macro: reuniões do Copom (Banco Central), choques do Brent (EIA) e do dólar "
-    "(PTAX) e picos de notícias sobre o Brasil (GDELT); reação medida pelo retorno além da "
-    "média do próprio ativo. Associação, não causa. Não é recomendação de investimento."
+    "Eventos macro: reuniões do Copom (Banco Central), choques do Brent (EIA), do dólar (PTAX) "
+    "e do minério (Dalian) e picos de notícias sobre o Brasil (GDELT); reação medida pelo "
+    "retorno além da média do próprio ativo. Associação, não causa. Não é recomendação de "
+    "investimento."
 )
 
 

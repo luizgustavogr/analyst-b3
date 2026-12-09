@@ -14,12 +14,14 @@ KIND_WORDS = {
     Kind.COPOM: ("copom", "juros", "selic", "banco central"),
     Kind.OIL: ("petroleo", "brent", "oleo"),
     Kind.DOLLAR: ("dolar", "cambio", "ptax"),
+    Kind.ORE: ("minerio", "ferro", "dalian"),
     Kind.NEWS: ("noticias", "noticia", "gdelt", "politica", "politico"),
 }
 KIND_NAMES = {
     Kind.COPOM: "reunião do Copom",
     Kind.OIL: "choque do petróleo",
     Kind.DOLLAR: "choque do dólar",
+    Kind.ORE: "choque do minério",
     Kind.NEWS: "pico de notícias",
 }
 MOST_HIT = 3

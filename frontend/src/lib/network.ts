@@ -6,17 +6,20 @@ const NAMES: Record<string, string> = {
   BOVA11: "Ibovespa",
   BRENT: "Brent",
   USDBRL: "Dólar",
+  IRONORE: "Minério de ferro",
   ...Object.fromEntries(COMPANIES.map((c) => [c.ticker, c.name])),
 };
 
-/** The always-shown comparisons: the market, oil and the dollar. */
-export const REFERENCES = ["BOVA11", "BRENT", "USDBRL"] as const;
+/** The always-shown comparisons: the market, oil, the dollar and iron ore. */
+export const REFERENCES = ["BOVA11", "BRENT", "USDBRL", "IRONORE"] as const;
 
 /** Only the three largest communities get a hue (more can't be told apart, see index.css). */
 export const COLORED_COMMUNITIES = 3;
 
+const SHORT: Record<string, string> = { BOVA11: "IBOV", USDBRL: "DÓLAR", IRONORE: "MINÉRIO" };
+
 export function nodeLabel(code: string): string {
-  return code === "BOVA11" ? "IBOV" : code === "USDBRL" ? "DÓLAR" : code;
+  return SHORT[code] ?? code;
 }
 
 export function nodeName(code: string): string | undefined {

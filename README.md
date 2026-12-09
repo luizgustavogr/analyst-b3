@@ -257,11 +257,12 @@ LangGraph ReAct loop where Gemini picks tools, sees their results and answers by
   interface, trimmed and cached per ticker and day in `market_cache`;
 - `impacto_evento`: how the price reacted to a material fact or earnings release (see below),
   filtered by date and by words of the title; cited as `I#`;
-- `rede_mercado`: how an asset moves with the Ibovespa, Brent, the dollar and its closest peers
+- `rede_mercado`: how an asset moves with the Ibovespa, Brent, the dollar, iron ore and its closest
+  peers
   (see below); cited as `R#`;
 - `caminho_contagio`: the chain of most correlated assets from a shock's origin (Brent, the dollar,
-  a share) to another asset, with each link's strength; cited as `R#`;
-- `evento_macro`: Copom meetings, oil and dollar shocks and news spikes of the last year, and how
+  iron ore, a share) to another asset, with each link's strength; cited as `R#`;
+- `evento_macro`: Copom meetings, oil, dollar and iron ore shocks and news spikes of the last year, and how
   the assets reacted; cited as `E#`;
 - `calculadora`: exact arithmetic (parsed with `ast`, no `eval`).
 
@@ -328,11 +329,13 @@ Ibovespa?"). Computed from our own tables (no LLM, no quota) and cached per day 
 
 - **Assets**: the 40 shares with the highest traded volume over the window (one class per company,
   in at least 90% of the sessions), always with the covered companies; BOVA11 for the Ibovespa;
-  Brent (EIA's `DCOILBRENTEU` via FRED, public domain) and the dollar (Banco Central's PTAX, SGS
-  series 1). `collect.sync_prices` now keeps every round-lot share of COTAHIST with its volume and
-  loads Brent and PTAX into `daily_prices` as `BRENT` and `USDBRL`.
+  Brent (EIA's `DCOILBRENTEU` via FRED, public domain), the dollar (Banco Central's PTAX, SGS
+  series 1) and iron ore (the main futures contract of the Dalian Commodity Exchange, `I0`, in
+  CNY/tonne, from Sina Finance's feed, no key). `collect.sync_prices` keeps every round-lot share of
+  COTAHIST with its volume and loads them into `daily_prices` as `BRENT`, `USDBRL` and `IRONORE`;
+  iron ore has its own try, so a failure of its unofficial feed leaves Brent and PTAX in.
 - **Correlation**: Pearson on daily log returns over the last 252 sessions, pair by pair over the
-  days both have (Brent follows the U.S. calendar), at least 200 in common. Moves above 20% in a
+  days both have (Brent follows the U.S. calendar, iron ore the Chinese one), at least 200 in common. Moves above 20% in a
   day (splits, reverse splits) are dropped.
 - **Tree**: Mantegna's distance `√(2(1 − ρ))` and Kruskal's minimum spanning tree: each asset hangs
   on the one it moves most with. Drawn radially from the most central asset.
@@ -340,7 +343,12 @@ Ibovespa?"). Computed from our own tables (no LLM, no quota) and cached per day 
   separate they are. **Centrality**: degree and betweenness on the tree.
 
 Limits, also on the page: BOVA11 contains the shares themselves, which lifts their correlation with
-it; PTAX is fixed around 13h, not at the close; iron ore is left out (no free daily series).
+it; PTAX is fixed around 13h, not at the close; Dalian closes at 4h in Brasília, before B3 opens, and
+its continuous series can step by a few percent when the main contract rolls (January, May,
+September). The Sina feed is unofficial; it matches the IMF's monthly iron ore price (monthly
+changes since 2023, ρ = 0.91). In the year to December 2026 iron ore barely moved with Vale day to
+day (ρ ≈ 0.06, weekly ≈ −0.1, against 0.36 weekly since 2024), so the tree hangs it on Brent by a weak
+link: a finding of the period, not a data error.
 Correlation is association, not cause, and it changes over time.
 
 **Contagion path**: Dijkstra on the tree (Mantegna distance), unique there. On the complete graph a
@@ -360,7 +368,7 @@ tree in the **Rede** tab (an event paints every asset by its reaction) and in th
 
 - **Copom**: every meeting from Banco Central's site API (`copom/comunicados`, no key) into
   `copom_meetings`. The statement comes out after B3's close, so day 0 is the next session.
-- **Oil and dollar shocks**: sessions where Brent or the PTAX moved ≥ 3 standard deviations of
+- **Oil, dollar and iron ore shocks**: sessions where Brent, the PTAX or iron ore moved ≥ 3 standard deviations of
   their previous 120 returns, read straight from `daily_prices` (no table of their own).
 - **News spikes**: GDELT's raw event files (every 15 minutes, ~80 KB each, no key and no rate
   limit; its search API is throttled and covers only 3 months). Each day's 96 files are read in

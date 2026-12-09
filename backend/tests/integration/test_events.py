@@ -8,12 +8,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import CopomMeeting, GdeltDay
+from app.db.models import CopomMeeting, DailyPrice, GdeltDay
 from app.events import service
 from app.main import app
-from app.market import gdelt
+from app.market import gdelt, macro
 from app.network import service as network_service
 from app.workers.events import gdelt_days_to_read, sync_copom, sync_gdelt
+from app.workers.prices import sync_ore
 from tests.integration.test_network import add_market
 from tests.test_events import export_zip, row
 from tests.test_impact_study import sessions
@@ -105,6 +106,37 @@ def test_events_list_copom_and_the_oil_shock_with_each_assets_reaction(db: Sessi
     assert [e["effective_on"] for e in body["events"]] == sorted(
         (e["effective_on"] for e in body["events"]), reverse=True
     )
+
+
+def test_sync_ore_keeps_the_years_needed_up_to_today(db: Session):
+    rows = [
+        {"d": "2013-10-18", "c": "977.000"},
+        {"d": "2026-12-07", "c": "649.000"},
+        {"d": "2026-12-08", "c": "643.000"},
+    ]
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, json=rows)
+
+    assert sync_ore(db, fake(handler), date(2026, 12, 7)) == 1
+    assert seen == [macro.ORE_URL]
+    (p,) = db.scalars(select(DailyPrice).where(DailyPrice.ticker == macro.IRON_ORE)).all()
+    assert (p.trade_date, float(p.close), p.volume) == (date(2026, 12, 7), 649.0, None)
+
+
+def test_an_iron_ore_shock_hits_vale_and_not_the_banks(db: Session):
+    days = sessions(260)
+    add_market(db, days, ore_shock_at=SHOCK)
+
+    body = client.get("/events").json()
+
+    ore = next(e for e in body["events"] if e["id"] == f"ore-{days[SHOCK]}")
+    assert ore["kind"] == "ore" and ore["title"].startswith("Minério de ferro")
+    reaction = {r["code"]: r for r in ore["reactions"]}
+    assert reaction["VALE3"]["significant"] and reaction["VALE3"]["car"] < -0.08
+    assert not reaction["ITUB4"]["significant"]
 
 
 def test_events_need_a_year_of_prices(db: Session):

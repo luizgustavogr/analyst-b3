@@ -1,13 +1,17 @@
-"""Daily macro series for the market network: Brent oil and the dollar. Free, no key.
+"""Daily macro series for the market network: Brent, the dollar and iron ore. Free, no key.
 
 - BRENT: Europe Brent spot price (US$/barrel) from the U.S. Energy Information
   Administration (public domain), served as CSV by FRED (series DCOILBRENTEU).
 - USDBRL: the dollar's PTAX selling rate from Banco Central do Brasil (SGS series 1).
   PTAX is fixed around 1 p.m., not at B3's close: same-day moves after it fall on
   the next day, which weakens its correlation with shares a little.
-
-Iron ore is missing on purpose: its only free series is monthly (IMF), and a
-monthly series can't be correlated with daily returns.
+- IRONORE: the main iron ore futures contract on the Dalian Commodity Exchange
+  (CNY/tonne), the world's most traded iron ore price, served by Sina Finance (the
+  same feed the akshare library reads; unofficial, so it fails on its own). It is a
+  continuous series: when the main contract rolls (January, May, September) the
+  price can step by a few percent. DCE's day session closes at 3 p.m. Beijing,
+  4 a.m. in Brasília, so a day's close is known before B3 opens. Chinese holidays
+  (Spring Festival, Golden Week) leave gaps, which the network skips.
 """
 
 import csv
@@ -21,11 +25,21 @@ import httpx
 
 BRENT = "BRENT"
 USDBRL = "USDBRL"
-MACRO_SERIES = (BRENT, USDBRL)
+IRON_ORE = "IRONORE"
+MACRO_SERIES = (BRENT, USDBRL, IRON_ORE)
 
 BRENT_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU"
 SGS_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados"
-HOSTS = {"fred.stlouisfed.org", "api.bcb.gov.br", "www.bcb.gov.br"}  # www: Copom
+ORE_URL = (
+    "https://stock2.finance.sina.com.cn/futures/api/json.php/"
+    "InnerFuturesNewService.getDailyKLine?symbol=I0"
+)
+HOSTS = {
+    "fred.stlouisfed.org",
+    "api.bcb.gov.br",
+    "www.bcb.gov.br",  # Copom
+    "stock2.finance.sina.com.cn",  # iron ore
+}
 
 
 @dataclass(frozen=True)
@@ -59,6 +73,19 @@ def parse_ptax(rows: list[dict[str, str]]) -> Iterator[Point]:
         except (KeyError, ValueError, InvalidOperation):
             continue
         yield Point(USDBRL, day, value)
+
+
+def parse_ore(rows: list[dict[str, str]]) -> Iterator[Point]:
+    """Sina's JSON: [{"d": "YYYY-MM-DD", "o": ..., "c": "643.000", "s": ...}, ...];
+    "c" is the day session's close ("s" the settlement, an average of its last hour)."""
+    for row in rows:
+        try:
+            value = Decimal(row["c"])
+            day = date.fromisoformat(row["d"])
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            continue
+        if value > 0:
+            yield Point(IRON_ORE, day, value)
 
 
 def ptax_params(start: date, end: date) -> dict[str, str]:

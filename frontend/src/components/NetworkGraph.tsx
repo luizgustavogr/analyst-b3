@@ -15,7 +15,7 @@ function fillOf(n: NetworkNode, reactions: Record<string, EventReaction> | null)
   return [r.car < 0 ? "var(--viz-down)" : "var(--viz-up)", false];
 }
 
-/** Square for the index, diamond for oil and the dollar, circle for shares. */
+/** Square for the index, diamond for oil, the dollar and iron ore, circle for shares. */
 function Mark({ n, r, fill, hollow }: { n: NetworkNode; r: number; fill: string; hollow: boolean }) {
   const common = {
     fill,

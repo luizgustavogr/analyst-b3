@@ -7,17 +7,23 @@ from typing import Any
 
 from app.cvm.scope import COMPANIES
 from app.market.cotahist import BENCHMARK
-from app.market.macro import BRENT, USDBRL
+from app.market.macro import BRENT, IRON_ORE, USDBRL
 from app.network.graph import tree_path
 from app.network.service import MarketNetwork
 
-LABELS = {BENCHMARK: "Ibovespa (BOVA11)", BRENT: "Brent", USDBRL: "dólar (PTAX)"}
-REFERENCES = (BENCHMARK, BRENT, USDBRL)  # always reported, the usual comparisons
+LABELS = {
+    BENCHMARK: "Ibovespa (BOVA11)",
+    BRENT: "Brent",
+    USDBRL: "dólar (PTAX)",
+    IRON_ORE: "minério de ferro (Dalian)",
+}
+REFERENCES = (BENCHMARK, BRENT, USDBRL, IRON_ORE)  # always reported, the usual comparisons
 PEERS = 5
 
 _ALIASES = {
     BRENT: ("brent", "petroleo", "oleo"),
     USDBRL: ("dolar", "usd", "cambio", "usdbrl", "ptax"),
+    IRON_ORE: ("minerio", "minerio de ferro", "ferro", "ironore", "iron ore", "dalian"),
     BENCHMARK: ("ibovespa", "ibov", "bova11", "indice", "mercado"),
 }
 
@@ -28,7 +34,7 @@ def _fold(text: str) -> str:
 
 
 def resolve(text: str, codes: set[str]) -> str | None:
-    """'Brent', 'dólar', 'Ibovespa', a company name or any ticker in the network."""
+    """'Brent', 'dólar', 'minério', 'Ibovespa', a company name or any ticker in the network."""
     folded = _fold(text)
     candidate = text.strip().upper()
     if candidate in codes:
@@ -64,7 +70,9 @@ def describe(code: str, market: MarketNetwork, compare: list[str] | None = None)
     net = market.network
     node = next(n for n in net.nodes if n.code == code)
     rho = net.correlations[code]
-    wanted = [c for c in (*REFERENCES, *(compare or [])) if c != code]
+    present = {n.code for n in net.nodes}  # a macro series whose sync failed is left out
+    references = [c for c in REFERENCES if c in present]
+    wanted = [c for c in (*references, *(compare or [])) if c != code]
     asked = {c: rho.get(c) for c in dict.fromkeys(wanted)}
     peers = sorted(((c, r) for c, r in rho.items() if c not in REFERENCES), key=lambda cr: -cr[1])[
         :PEERS

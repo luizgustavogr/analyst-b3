@@ -23,9 +23,16 @@ def fresh_cache():
     service._cache.clear()
 
 
-def add_market(db: Session, days: list[date], oil_shock_at: int | None = None) -> None:
-    """Oil names follow Brent, banks follow the index; a small cap barely trades.
-    oil_shock_at: a session where oil falls 15%, and the oil names with it."""
+def add_market(
+    db: Session,
+    days: list[date],
+    oil_shock_at: int | None = None,
+    ore_shock_at: int | None = None,
+) -> None:
+    """Oil names follow Brent, Vale follows iron ore, banks follow the index; a small
+    cap barely trades.
+    oil_shock_at: a session where oil falls 15%, and the oil names with it;
+    ore_shock_at: the same for iron ore (-12%) and Vale."""
     rng = np.random.default_rng(5)
     n = len(days)
     index, oil = rng.normal(0, 0.01, n), rng.normal(0, 0.015, n)
@@ -42,6 +49,11 @@ def add_market(db: Session, days: list[date], oil_shock_at: int | None = None) -
         "VALE3": rng.normal(0, 0.012, n),
         "TINY3": index + rng.normal(0, 0.004, n),
     }
+    ore = rng.normal(0, 0.012, n)
+    if ore_shock_at is not None:
+        ore[ore_shock_at] = -0.12
+    series["IRONORE"] = ore
+    series["VALE3"] = 0.9 * ore + 0.3 * series["VALE3"]
     for code, returns in series.items():
         price = 100.0
         for i, day in enumerate(days):
@@ -50,8 +62,12 @@ def add_market(db: Session, days: list[date], oil_shock_at: int | None = None) -
                 continue  # trades in a third of the sessions: left out
             if code == "BRENT" and i % 50 == 7:
                 continue  # U.S. holiday
+            if code == "IRONORE" and 100 <= i < 105:
+                continue  # Golden Week
             volume = (
-                None if code in ("BRENT", "USDBRL") else Decimal(10**9 if code != "TINY3" else 10)
+                None
+                if code in ("BRENT", "USDBRL", "IRONORE")
+                else Decimal(10**9 if code != "TINY3" else 10)
             )
             db.add(
                 DailyPrice(
@@ -77,7 +93,17 @@ def test_network(db: Session):
     assert body["sessions"] == 252
     assert body["end"] == str(days[-1])
     codes = {n["code"] for n in body["nodes"]}
-    assert codes == {"PETR4", "PRIO3", "ITUB4", "BBDC4", "VALE3", "BOVA11", "BRENT", "USDBRL"}
+    assert codes == {
+        "PETR4",
+        "PRIO3",
+        "ITUB4",
+        "BBDC4",
+        "VALE3",
+        "BOVA11",
+        "BRENT",
+        "USDBRL",
+        "IRONORE",
+    }
     kinds = {n["code"]: n["kind"] for n in body["nodes"]}
     assert kinds["BOVA11"] == "index" and kinds["BRENT"] == "macro" and kinds["PETR4"] == "stock"
     assert len(body["edges"]) == len(codes) - 1
@@ -91,6 +117,8 @@ def test_network(db: Session):
     community = {n["code"]: n["community"] for n in body["nodes"]}
     assert community["PRIO3"] == community["BRENT"]
     assert community["ITUB4"] == community["BBDC4"] == community["BOVA11"]
+    # Vale hangs on iron ore, despite the ore's holiday gap.
+    assert {"VALE3", "IRONORE"} in [{e["a"], e["b"]} for e in body["edges"]]
 
 
 def test_network_needs_a_year_of_prices(db: Session):
@@ -120,7 +148,7 @@ def test_agent_tool_compares_an_asset_with_brent_and_the_index(db: Session, monk
     data = cited["data"]
     assert data["code"] == "PETR4"
     rho = {c["code"]: c["rho"] for c in data["correlations"]}
-    assert set(rho) == {"BOVA11", "BRENT", "USDBRL", "PRIO3"}
+    assert set(rho) == {"BOVA11", "BRENT", "USDBRL", "IRONORE", "PRIO3"}
     assert rho["BRENT"] > rho["BOVA11"]
     result = body["tool_calls"][0]["result"]
     assert result.startswith("[R1] PETR4")
