@@ -33,9 +33,7 @@ streamed live, and each citation in the answer jumps to its source](docs/images/
 
 ## Architecture
 
-Three views of the same system (labels in Portuguese, like the interface). The design
-decisions behind them are in the [decision document](https://claude.ai/artifact/4WDqYD8NGgC6wAPGguwakd)
-(in Portuguese).
+Three views of the same system (labels in Portuguese, like the interface).
 
 **Layers.** The browser talks only to nginx, which serves the build and forwards `/api` to
 FastAPI. The API's routes fall into four groups and lean on Gemini, the dados-b3 MCP server,
