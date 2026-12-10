@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { locale, pick } from "../i18n";
+import { network } from "../i18n/network";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../api/client";
@@ -6,7 +8,7 @@ import type { MacroEvent, MacroEventKind, MacroEvents, MarketNetwork } from "../
 import { ErrorMessage } from "../components/ErrorMessage";
 import { NetworkGraph } from "../components/NetworkGraph";
 import { Bone } from "../components/Skeleton";
-import { FLAG_TEXT, KIND_LABELS, reactionsOf } from "../lib/events";
+import { eventFlagText, eventTitle, kindLabels, reactionsOf } from "../lib/events";
 import { formatDate } from "../lib/format";
 import { pct, signed } from "../lib/impact";
 import {
@@ -24,13 +26,6 @@ import {
   treePath,
 } from "../lib/network";
 
-/** The references with the article a sentence needs. */
-const REFERENCE_NAMES: Record<string, string> = {
-  BOVA11: "o Ibovespa",
-  BRENT: "o Brent",
-  USDBRL: "o dólar",
-  IRONORE: "o minério de ferro",
-};
 const DEFAULT_ASSET = "PETR4";
 
 function Swatch({ community }: { community: number }) {
@@ -47,7 +42,8 @@ function Swatch({ community }: { community: number }) {
 }
 
 function groupName(id: number): string {
-  return id === 0 ? "Sem grupo" : `Grupo ${id}`;
+  const t = pick(network);
+  return id === 0 ? t.noGroup : t.group(id);
 }
 
 function AssetChip({ code, rho, onSelect }: { code: string; rho?: number | null; onSelect: (c: string) => void }) {
@@ -94,6 +90,8 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
   const byBetweenness = [...net.nodes].sort((a, b) => b.betweenness - a.betweenness);
   const rank = byBetweenness.findIndex((n) => n.code === code) + 1;
   const members = net.nodes.filter((n) => n.community === node.community && n.code !== code);
+  const t = pick(network);
+  const a = t.asset;
 
   return (
     <section className="card enter" aria-live="polite">
@@ -110,12 +108,12 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
         {top && top.rho !== null && (
           <div className="space-y-3">
             <p className="text-sm text-ink">
-              {nodeLabel(code)} anda mais com {REFERENCE_NAMES[top.code]}{" "}
+              {nodeLabel(code)} {a.movesMost} {t.references[top.code]}{" "}
               <span className="num font-semibold">({rhoText(top.rho)})</span>
               {second && second.rho !== null && second.rho > 0 && (
                 <>
                   {" "}
-                  do que com {REFERENCE_NAMES[second.code]} <span className="num">({rhoText(second.rho)})</span>
+                  {a.thanWith} {t.references[second.code]} <span className="num">({rhoText(second.rho)})</span>
                 </>
               )}
               .
@@ -130,14 +128,14 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
               ))}
             </dl>
             <p className="text-xs text-faint">
-              Correlação dos retornos diários (ρ): +1 andam juntos, 0 sem relação, −1 em sentidos opostos.
+              {a.rhoHint}
             </p>
           </div>
         )}
 
         {peers.length > 0 && (
           <div>
-            <h3 className="label">Ações que mais andam junto</h3>
+            <h3 className="label">{a.peers}</h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {peers.map((p) => (
                 <AssetChip key={p.code} code={p.code} rho={p.rho} onSelect={onSelect} />
@@ -147,7 +145,7 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
         )}
 
         <div>
-          <h3 className="label">Ligações na árvore</h3>
+          <h3 className="label">{a.treeLinks}</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {links.map((c) => (
               <AssetChip key={c} code={c} rho={rhoOf(net, code, c)} onSelect={onSelect} />
@@ -156,21 +154,21 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
         </div>
 
         <dl className="grid grid-cols-2 gap-4">
-          <div title="Quantos ativos se ligam direto a este na árvore">
-            <dt className="label">Ligações</dt>
+          <div title={a.linksHint}>
+            <dt className="label">{a.links}</dt>
             <dd className="num mt-1 text-lg font-semibold text-ink">{node.degree}</dd>
           </div>
-          <div title="Em quantos caminhos entre outros dois ativos este fica no meio (betweenness)">
-            <dt className="label">Centralidade</dt>
+          <div title={a.centralityHint}>
+            <dt className="label">{a.centrality}</dt>
             <dd className="num mt-1 text-lg font-semibold text-ink">
-              {rank}º <span className="text-sm font-normal text-muted">de {net.nodes.length}</span>
+              {a.rank(rank)} <span className="text-sm font-normal text-muted">{a.of} {net.nodes.length}</span>
             </dd>
           </div>
         </dl>
 
         {node.community !== 0 && members.length > 0 && (
           <div>
-            <h3 className="label">No mesmo grupo</h3>
+            <h3 className="label">{a.sameGroup}</h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {members.map((m) => (
                 <AssetChip key={m.code} code={m.code} onSelect={onSelect} />
@@ -184,41 +182,42 @@ function AssetPanel({ net, code, onSelect }: { net: MarketNetwork; code: string;
 }
 
 function Legend({ net }: { net: MarketNetwork }) {
+  const t = pick(network).legend;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-muted">
       <span className="flex items-center gap-1.5">
         <svg viewBox="-7 -7 14 14" className="size-3" aria-hidden>
           <circle r={5} fill="var(--faint)" />
         </svg>
-        ação
+        {t.share}
       </span>
       <span className="flex items-center gap-1.5">
         <svg viewBox="-7 -7 14 14" className="size-3" aria-hidden>
           <rect x={-5} y={-5} width={10} height={10} rx={2} fill="var(--faint)" />
         </svg>
-        Ibovespa
+        {t.index}
       </span>
       <span className="flex items-center gap-1.5">
         <svg viewBox="-7 -7 14 14" className="size-3" aria-hidden>
           <path d="M0,-6 L6,0 L0,6 L-6,0 Z" fill="var(--faint)" />
         </svg>
-        Brent, dólar e minério
+        {t.macro}
       </span>
       <span className="flex items-center gap-1.5">
         <svg viewBox="-8 -8 16 16" className="size-3.5" aria-hidden>
           <circle r={6.5} fill="none" stroke="var(--ink)" strokeWidth={1.25} />
           <circle r={3.5} fill="var(--faint)" />
         </svg>
-        empresa coberta pelo assistente
+        {t.covered}
       </span>
-      <span>maior = mais central · linha grossa = correlação forte</span>
+      <span>{t.size}</span>
       <details className="w-full sm:ml-auto sm:w-auto">
-        <summary className="link cursor-pointer text-muted">Ver ligações em tabela</summary>
+        <summary className="link cursor-pointer text-muted">{t.table}</summary>
         <table className="num mt-2 w-full text-left">
           <thead>
             <tr className="label">
-              <th className="pr-4 font-normal">Ativo</th>
-              <th className="pr-4 font-normal">Ligado a</th>
+              <th className="pr-4 font-normal">{t.asset}</th>
+              <th className="pr-4 font-normal">{t.linkedTo}</th>
               <th className="text-right font-normal">ρ</th>
             </tr>
           </thead>
@@ -250,11 +249,12 @@ function Communities({
   onToggle: (id: number) => void;
   onSelect: (c: string) => void;
 }) {
+  const t = pick(network).groups;
   return (
     <section className="card">
       <div className="card-head">
-        <span className="label text-ink">Grupos que andam juntos</span>
-        <span className="label">clique para destacar</span>
+        <span className="label text-ink">{t.title}</span>
+        <span className="label">{t.hint}</span>
       </div>
       <ul className="divide-y divide-line">
         {communities(net).map((g) => (
@@ -271,7 +271,7 @@ function Communities({
                 className="label flex items-center gap-2 text-ink hover:underline"
               >
                 <Swatch community={g.id} /> {groupName(g.id)}
-                <span className="text-faint">· {g.members.length} ativos</span>
+                <span className="text-faint">· {t.assets(g.members.length)}</span>
               </button>
             )}
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -284,7 +284,7 @@ function Communities({
       </ul>
       {communities(net).some((g) => g.id > COLORED_COMMUNITIES) && (
         <p className="border-t border-line px-4 py-2 text-xs text-faint">
-          Só os {COLORED_COMMUNITIES} maiores grupos têm cor; os demais aparecem em cinza no grafo.
+          {t.colored(COLORED_COMMUNITIES)}
         </p>
       )}
     </section>
@@ -295,58 +295,42 @@ function Method({ net, events }: { net: MarketNetwork; events?: MacroEvents }) {
   const m = net.method;
   const e = events?.method;
   const weak = net.modularity < 0.1;
+  const t = pick(network).method;
+  const paragraphs = t.body(
+    {
+      topShares: m.top_shares,
+      minPresence: Math.round(m.min_presence * 100),
+      windowSessions: m.window_sessions,
+      minOverlap: m.min_overlap,
+      maxDailyMove: Math.round(m.max_daily_move * 100),
+    },
+    net.modularity.toLocaleString(locale(), { maximumFractionDigits: 2 }),
+    weak,
+  );
   return (
     <details className="card">
       <summary className="card-head cursor-pointer">
-        <span className="label text-ink">Como calculamos</span>
-        <span className="label">árvore geradora mínima · Louvain</span>
+        <span className="label text-ink">{t.title}</span>
+        <span className="label">{t.tag}</span>
       </summary>
       <div className="space-y-2 p-4 text-sm text-muted">
-        <p>
-          Entram as {m.top_shares} ações mais negociadas na janela (uma classe por empresa, presentes em ao menos{" "}
-          {Math.round(m.min_presence * 100)}% dos pregões), sempre com as empresas cobertas pelo assistente, mais o BOVA11 no
-          lugar do Ibovespa, o petróleo Brent, o dólar e o minério de ferro. Para cada par calculamos a correlação dos retornos diários nos últimos{" "}
-          {m.window_sessions} pregões, com ao menos {m.min_overlap} dias em comum. Variações acima de{" "}
-          {Math.round(m.max_daily_move * 100)}% num dia (grupamentos, desdobramentos) são descartadas.
-        </p>
-        <p>
-          A correlação vira uma distância (√(2(1 − ρ)), de Mantegna) e a <b className="text-ink">árvore geradora mínima</b> liga
-          todos os ativos usando só os pares mais próximos, sem ciclos: cada ativo fica pendurado em quem mais anda com ele. Os{" "}
-          <b className="text-ink">grupos</b> saem do algoritmo de Louvain sobre as correlações positivas; a{" "}
-          <b className="text-ink">centralidade</b> conta em quantos caminhos da árvore o ativo fica no meio.
-        </p>
-        <p>
-          A modularidade Q mede quão separados os grupos estão (0 a 1).{" "}
-          {weak
-            ? `Aqui ela é baixa (${net.modularity.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}): no período quase tudo andou junto com o mercado, então leia os grupos como tendências, não como blocos isolados.`
-            : "Acima de 0,3 os grupos já são bem distintos."}
-        </p>
-        <p>
-          Limitações: o BOVA11 contém as próprias ações, o que puxa as correlações com ele para cima; o dólar é a PTAX do Banco
-          Central, fixada por volta das 13h, e não o fechamento; o minério é o contrato principal da bolsa de Dalian, em yuan, que fecha
-          antes da abertura da B3, some nos feriados chineses e pode dar um degrau quando o vencimento principal muda. Correlação é associação, não causa, e muda com o tempo. Não é recomendação de investimento.
-        </p>
-        <p>
-          O <b className="text-ink">caminho de contágio</b> é o trajeto pela árvore (Dijkstra com a distância de Mantegna; numa árvore
-          ele é único). No grafo completo o caminho mais curto seria sempre a ligação direta, então é a árvore que mostra a cadeia
-          dos pares mais próximos.
-        </p>
+        {paragraphs.map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
         {e && (
           <p>
-            <b className="text-ink">Eventos macro</b>, atualizados todo dia: reuniões do Copom (API do Banco Central; o comunicado sai
-            depois do fechamento, então o dia 0 é o pregão seguinte), choques do Brent, do dólar e do minério (≥ {e.shock_sigmas} desvios dos{" "}
-            {e.shock_lookback} retornos anteriores) e picos de notícias sobre o Brasil no GDELT (≥ {e.news_sigmas} desvios acima
-            dos {e.news_lookback} dias anteriores). Choques e picos em dias seguidos contam como um só. A reação de cada ativo é o
-            retorno além da sua própria média (modelo de média constante, {e.estimation_sessions} pregões), somado em [
-            {e.event_window[0]}, +{e.event_window[1]}]; |z| ≥ {e.significance_z} é significativo. Sem descontar o mercado: um
-            choque que derruba a bolsa toda aparece em todas as ações. O GDELT codifica notícias de forma automática e erra às
-            vezes (ex.: uma cidade chamada Brazil nos EUA); por isso só contam picos de volume, nunca uma notícia isolada.
+            {t.events({
+              shockSigmas: e.shock_sigmas,
+              shockLookback: e.shock_lookback,
+              newsSigmas: e.news_sigmas,
+              newsLookback: e.news_lookback,
+              estimationSessions: e.estimation_sessions,
+              window: e.event_window,
+              z: e.significance_z,
+            })}
           </p>
         )}
-        <p>
-          Fontes: COTAHIST da B3, Brent da EIA (via FRED), PTAX e Copom do Banco Central, minério da bolsa de Dalian (via
-          Sina Finance) e eventos do GDELT Project.
-        </p>
+        <p>{t.sources}</p>
       </div>
     </details>
   );
@@ -371,15 +355,16 @@ function PathPanel({
   const path = from ? treePath(net, from, to) : null;
   const hops = path ? path.slice(1).map((b, i) => ({ a: path[i], b, rho: edgeRho(net, path[i], b) ?? 0 })) : [];
   const weakest = hops.length ? hops.reduce((w, h) => (h.rho < w.rho ? h : w)) : null;
+  const t = pick(network).path;
   return (
     <section className="card">
       <div className="card-head flex-wrap">
-        <span className="label text-ink">Caminho de contágio</span>
-        <span className="label">até {nodeLabel(to)}</span>
+        <span className="label text-ink">{t.title}</span>
+        <span className="label">{t.to(nodeLabel(to))}</span>
       </div>
       <div className="space-y-4 p-4">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Origem do choque">
-          <span className="label mr-1">De</span>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.origin}>
+          <span className="label mr-1">{t.from}</span>
           {ORIGINS.filter((o) => o !== to && net.codes.includes(o)).map((o) => (
             <button
               key={o}
@@ -394,12 +379,12 @@ function PathPanel({
             </button>
           ))}
           <select
-            aria-label="Outra origem"
+            aria-label={t.other}
             value={from && !ORIGINS.includes(from as (typeof ORIGINS)[number]) ? from : ""}
             onChange={(e) => onFrom(e.target.value || null)}
             className="border border-line bg-panel px-1.5 py-0.5 font-mono text-xs text-muted"
           >
-            <option value="">outro ativo…</option>
+            <option value="">{t.otherAsset}</option>
             {[...net.codes]
               .filter((c) => c !== to && !ORIGINS.includes(c as (typeof ORIGINS)[number]))
               .sort()
@@ -413,16 +398,15 @@ function PathPanel({
 
         {!from ? (
           <p className="text-sm text-muted">
-            Escolha de onde parte o choque para ver por quais ativos ele passaria até {nodeLabel(to)}, pelos pares que mais andam
-            juntos.
+            {t.pick(nodeLabel(to))}
           </p>
         ) : !path ? (
           <p className="text-sm text-muted">
-            {nodeLabel(from)} e {nodeLabel(to)} não estão ligados na árvore.
+            {t.notLinked(nodeLabel(from), nodeLabel(to))}
           </p>
         ) : (
           <>
-            <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label="Caminho">
+            <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label={t.path}>
               {path.map((c, i) => (
                 <li key={c} className="flex items-center gap-1">
                   {i > 0 && (
@@ -435,20 +419,19 @@ function PathPanel({
               ))}
             </ol>
             <dl className="grid grid-cols-2 gap-4">
-              <div title="A ligação de menor correlação no caminho: por ela passa menos do choque">
-                <dt className="label">Elo mais fraco</dt>
+              <div title={t.weakestHint}>
+                <dt className="label">{t.weakest}</dt>
                 <dd className="num mt-1 text-sm font-semibold text-ink">
                   {nodeLabel(weakest!.a)}–{nodeLabel(weakest!.b)} {rhoText(weakest!.rho)}
                 </dd>
               </div>
-              <div title="Correlação entre as duas pontas, sem passar pela árvore">
-                <dt className="label">Correlação direta</dt>
+              <div title={t.directHint}>
+                <dt className="label">{t.direct}</dt>
                 <dd className="num mt-1 text-sm font-semibold text-ink">{rhoText(rhoOf(net, from, to))}</dd>
               </div>
             </dl>
             <p className="text-xs text-faint">
-              O caminho liga os pares que mais andam juntos: mostra por onde um choque tende a se espalhar, não prova que se
-              espalhe. Quanto mais fraco o elo, menos passa.
+              {t.note}
             </p>
           </>
         )}
@@ -478,13 +461,14 @@ function EventsList({
 }) {
   const [kind, setKind] = useState<MacroEventKind | null>(null);
   const shown = events.events.filter((e) => kind === null || e.kind === kind);
+  const t = pick(network).events;
   return (
     <section className="card">
       <div className="card-head flex-wrap">
-        <span className="label text-ink">Eventos macro do último ano</span>
-        <span className="label">clique para pintar a rede</span>
+        <span className="label text-ink">{t.title}</span>
+        <span className="label">{t.hint}</span>
       </div>
-      <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5" role="group" aria-label="Tipo de evento">
+      <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5" role="group" aria-label={t.kind}>
         {KINDS.map((k) => (
           <button
             key={k ?? "all"}
@@ -495,12 +479,12 @@ function EventsList({
               kind === k ? "border-accent bg-accent-soft text-accent" : "border-line text-muted hover:text-ink"
             }`}
           >
-            {k ? KIND_LABELS[k] : "Todos"}
+            {k ? kindLabels()[k] : t.all}
           </button>
         ))}
       </div>
       {shown.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted">Nenhum evento desse tipo no período.</p>
+        <p className="px-4 py-6 text-sm text-muted">{t.none}</p>
       ) : (
         <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto">
           {shown.map((e) => {
@@ -519,9 +503,9 @@ function EventsList({
                 >
                   <span className="min-w-0">
                     <span className="label">
-                      {KIND_LABELS[e.kind]} · <span className="num">{formatDate(e.day)}</span>
+                      {kindLabels()[e.kind]} · <span className="num">{formatDate(e.day)}</span>
                     </span>
-                    <span className="block truncate text-sm text-ink">{e.title}</span>
+                    <span className="block truncate text-sm text-ink">{eventTitle(e)}</span>
                   </span>
                   <span className="text-right">
                     <span className="num block text-sm font-semibold text-ink">
@@ -538,8 +522,8 @@ function EventsList({
         </ul>
       )}
       <p className="border-t border-line px-4 py-2 text-xs text-faint">
-        À direita: ações com reação significativa / medidas, e a reação do Ibovespa.
-        {events.news_days === 0 && " As notícias do GDELT ainda não foram carregadas."}
+        {t.right}
+        {events.news_days === 0 && t.noNews}
       </p>
     </section>
   );
@@ -567,22 +551,23 @@ function EventPanel({
     .sort((a, b) => a.car - b.car);
   const overlaps = all.events.filter((e) => event.overlaps.includes(e.id));
   const [first, last] = all.method.event_window;
+  const t = pick(network).event;
   return (
     <section className="card enter" aria-live="polite">
       <div className="card-head flex-wrap">
         <span className="label text-ink">
-          {KIND_LABELS[event.kind]} · <span className="num">{formatDate(event.day)}</span>
+          {kindLabels()[event.kind]} · <span className="num">{formatDate(event.day)}</span>
         </span>
         <button type="button" onClick={onClose} className="label link">
-          fechar evento
+          {t.close}
         </button>
       </div>
       <div className="space-y-4 p-4">
-        <p className="text-sm text-ink">{event.title}</p>
+        <p className="text-sm text-ink">{eventTitle(event)}</p>
         <p className="text-xs text-muted">
-          Reação somada nos pregões [{first}, +{last}] em torno do dia 0, o 1º pregão a partir de{" "}
+          {t.window(first, last)}{" "}
           <span className="num">{formatDate(event.effective_on)}</span>
-          {event.kind === "copom" && " (o comunicado sai depois do fechamento)"}.
+          {event.kind === "copom" && t.copom}.
         </p>
         {event.urls.length > 0 && (
           <ul className="space-y-1 text-xs">
@@ -600,30 +585,29 @@ function EventPanel({
             <dt className="label">{nodeLabel(code)}</dt>
             <dd className="num mt-1 text-lg font-semibold text-ink">{asked ? pct(asked.car) : "—"}</dd>
             <dd className="num text-xs text-muted">
-              {asked ? `z ${signed(asked.z)} · ${asked.significant ? "significativo" : "dentro do normal"}` : "sem histórico"}
+              {asked ? `z ${signed(asked.z)} · ${asked.significant ? t.significant : t.normal}` : t.noHistory}
             </dd>
           </div>
           <div>
-            <dt className="label">Ações que reagiram</dt>
+            <dt className="label">{t.reacted}</dt>
             <dd className="num mt-1 text-lg font-semibold text-ink">
-              {moved.length} <span className="text-sm font-normal text-muted">de {[...shares].filter((c) => event.reactions.some((r) => r.code === c)).length}</span>
+              {moved.length} <span className="text-sm font-normal text-muted">{t.of} {[...shares].filter((c) => event.reactions.some((r) => r.code === c)).length}</span>
             </dd>
           </div>
         </dl>
         {asked && asked.flags.length > 0 && (
           <p className="border-l-2 border-l-warn bg-warn-soft px-3 py-2 text-sm text-ink">
-            Atenção: {asked.flags.map((f) => FLAG_TEXT[f]).join("; ")}.
+            {t.warning} {asked.flags.map((f) => eventFlagText()[f]).join("; ")}.
           </p>
         )}
         {overlaps.length > 0 && (
           <p className="border-l-2 border-l-warn bg-warn-soft px-3 py-2 text-sm text-ink">
-            Atenção: outro evento na mesma janela ({overlaps.map((o) => `${KIND_LABELS[o.kind]} ${formatDate(o.day)}`).join(", ")}
-            ); a reação mistura os dois.
+            {t.warning} {t.overlap(overlaps.map((o) => `${kindLabels()[o.kind]} ${formatDate(o.day)}`).join(", "))}
           </p>
         )}
         {moved.length > 0 && (
           <div>
-            <h3 className="label">Reações significativas</h3>
+            <h3 className="label">{t.moved}</h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {moved.map((r) => (
                 <button
@@ -645,11 +629,12 @@ function EventPanel({
 }
 
 function ReactionLegend() {
+  const t = pick(network).reaction;
   const items: [string, string, boolean][] = [
-    ["var(--viz-up)", "subiu além do normal", false],
-    ["var(--viz-down)", "caiu além do normal", false],
-    ["var(--faint)", "dentro do normal", false],
-    ["transparent", "sem histórico", true],
+    ["var(--viz-up)", t.up, false],
+    ["var(--viz-down)", t.down, false],
+    ["var(--faint)", t.normal, false],
+    ["transparent", t.noHistory, true],
   ];
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-muted">
@@ -696,6 +681,7 @@ export function NetworkPage() {
     );
 
   const detail = useRef<HTMLDivElement>(null);
+  const t = pick(network).page;
   const select = (code: string) => {
     setCommunity(null);
     update({ ativo: code });
@@ -709,12 +695,11 @@ export function NetworkPage() {
     <div className="space-y-8">
       <div>
         <p className="label flex items-center gap-2">
-          <span className="text-accent">●</span> Correlação · árvore geradora mínima
+          <span className="text-accent">●</span> {t.eyebrow}
         </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">Rede do mercado</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">{t.title}</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted">
-          Quem anda com quem na bolsa: as ações mais negociadas, o Ibovespa, o petróleo, o dólar e o minério, ligados pelos pares que mais se
-          movem juntos no último ano.
+          {t.lead}
         </p>
       </div>
 
@@ -729,13 +714,13 @@ export function NetworkPage() {
         <>
           <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
             {[
-              ["Ativos", String(net!.nodes.length), undefined],
-              ["Janela", `${formatDate(net!.start)} – ${formatDate(net!.end)}`, `${net!.sessions} pregões`],
-              ["Centro da árvore", hub ? nodeLabel(hub.code) : "—", hub ? `${hub.degree} ligações diretas` : undefined],
+              [t.assets, String(net!.nodes.length), undefined],
+              [t.window, `${formatDate(net!.start)} – ${formatDate(net!.end)}`, t.sessions(net!.sessions)],
+              [t.hub, hub ? nodeLabel(hub.code) : "—", hub ? t.hubLinks(hub.degree) : undefined],
               [
-                "Modularidade Q",
-                net!.modularity.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-                "Quão separados estão os grupos, de 0 a 1",
+                t.modularity,
+                net!.modularity.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                t.modularityHint,
               ],
             ].map(([label, value, hint]) => (
               <div key={label} className="bg-panel px-4 py-3" title={hint}>
@@ -749,8 +734,8 @@ export function NetworkPage() {
             <div className="space-y-6">
               <section className="card">
                 <div className="card-head">
-                  <span className="label text-ink">Árvore de correlações</span>
-                  <span className="label">clique num ativo</span>
+                  <span className="label text-ink">{t.tree}</span>
+                  <span className="label">{t.clickAsset}</span>
                 </div>
                 <NetworkGraph
                   net={net!}

@@ -1,23 +1,26 @@
 import type { ReactNode } from "react";
 import type { AskResult } from "../api/types";
-import { seconds } from "../lib/format";
+import { pick } from "../i18n";
+import { answer as texts } from "../i18n/answer";
+import { metricLabel, seconds } from "../lib/format";
 import { AnswerText } from "./AnswerText";
 import { FactCard, PassageCard } from "./Citations";
 
 export function Badges({ found, grounded }: { found: boolean; grounded: boolean }) {
+  const t = pick(texts).badges;
   const base = "label inline-flex items-center gap-1.5 border px-2 py-0.5";
-  if (!found) return <span className={`${base} border-line text-muted`}>não encontrado</span>;
+  if (!found) return <span className={`${base} border-line text-muted`}>{t.notFound}</span>;
   return grounded ? (
     <span className={`${base} border-pos/40 bg-pos-soft text-pos`}>
       <span className="dot" aria-hidden />
-      com fontes
+      {t.withSources}
     </span>
   ) : (
     <span
       className={`${base} border-warn/40 bg-warn-soft text-warn`}
-      title="O modelo disse ter encontrado, mas nenhuma fonte citada era válida"
+      title={t.noValidSourceHint}
     >
-      sem fonte válida
+      {t.noValidSource}
     </span>
   );
 }
@@ -42,7 +45,7 @@ function HeroReadout({ r }: { r: Readout }) {
       </div>
       <div className="label flex items-center gap-2">
         <span className="border border-line-strong px-1.5 py-0.5 text-ink">{r.period}</span>
-        {r.derived && <span className="text-warn">calc.</span>}
+        {r.derived && <span className="text-warn">{pick(texts).calc}</span>}
         {r.id && <span className="text-accent">[{r.id}]</span>}
       </div>
     </div>
@@ -71,7 +74,7 @@ export function AnswerCard({
     <div className="card enter overflow-hidden border-t-2 border-t-accent">
       <div className="card-head">
         <span className="flex items-center gap-3">
-          <span className="label text-ink">Resposta</span>
+          <span className="label text-ink">{pick(texts).answer}</span>
           <Badges found={found} grounded={grounded} />
         </span>
         <span className="num text-xs text-faint">{meta}</span>
@@ -95,6 +98,7 @@ export function SourceSection({ title, children }: { title: string; children: Re
 }
 
 export function AskAnswer({ result }: { result: AskResult }) {
+  const t = pick(texts);
   const { interpretation: i } = result;
   const ids = new Set([...result.facts, ...result.passages].map((c) => c.id));
   return (
@@ -102,27 +106,27 @@ export function AskAnswer({ result }: { result: AskResult }) {
       <AnswerCard
         found={result.found}
         grounded={result.grounded}
-        meta={`${seconds(result.elapsed_ms)}${result.model ? ` · ${result.model}` : " · sem chamada ao LLM"}`}
+        meta={`${seconds(result.elapsed_ms)}${result.model ? ` · ${result.model}` : ` · ${t.noLlmCall}`}`}
         answer={result.answer}
         ids={ids}
         hero={readout(result)}
       >
         <p className="num mt-5 border-t border-line pt-3 text-xs text-faint">
-          <span className="text-accent">&gt;</span> entendi: {i.tickers.length ? i.tickers.join(" e ") : "qualquer empresa"} ·{" "}
-          {i.period ?? "qualquer período"}
-          {i.metrics.length ? ` · ${i.metrics.map((m) => m.replaceAll("_", " ")).join(", ")}` : ""}
+          <span className="text-accent">&gt;</span> {t.understood}: {i.tickers.length ? i.tickers.join(t.and) : t.anyCompany} ·{" "}
+          {i.period ?? t.anyPeriod}
+          {i.metrics.length ? ` · ${i.metrics.map(metricLabel).join(", ")}` : ""}
         </p>
       </AnswerCard>
 
       {result.facts.length > 0 && (
-        <SourceSection title="Números da CVM">
+        <SourceSection title={t.cvmFigures}>
           {result.facts.map((f) => (
             <FactCard key={f.id} f={f} />
           ))}
         </SourceSection>
       )}
       {result.passages.length > 0 && (
-        <SourceSection title="Trechos citados">
+        <SourceSection title={t.citedPassages}>
           {result.passages.map((p) => (
             <PassageCard key={p.id} p={p} />
           ))}
@@ -136,6 +140,6 @@ function readout(result: AskResult): Readout | null {
   const f = result.found ? result.facts[0] : undefined;
   if (!f) return null;
   const who = result.interpretation.tickers.join(" · ");
-  const what = f.metric.replaceAll("_", " ");
+  const what = metricLabel(f.metric);
   return { id: f.id, label: who ? `${who} · ${what}` : what, value: f.value, period: f.period, derived: f.derived };
 }

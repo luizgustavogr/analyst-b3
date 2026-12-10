@@ -1,3 +1,5 @@
+import { pick } from "../i18n";
+import { ask } from "../i18n/ask";
 import { type Command, type CommandContext, SLASH_MENU_ID, optionId } from "../lib/commands";
 
 /**
@@ -18,23 +20,24 @@ export function SlashMenu({
   onPick: (command: Command) => void;
   onHover: (index: number) => void;
 }) {
+  const t = pick(ask).commands;
   return (
     <div className="card absolute inset-x-0 top-full z-30 mt-1 overflow-hidden shadow-[0_12px_32px_var(--shadow)]">
       <div className="card-head">
-        <span className="label text-ink">Comandos</span>
-        <span className="label hidden sm:inline">↑↓ escolhe · ↵ usa · esc fecha</span>
+        <span className="label text-ink">{t.menu}</span>
+        <span className="label hidden sm:inline">{t.keys}</span>
       </div>
       {commands.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted">Nenhum comando com esse nome.</p>
+        <p className="px-4 py-3 text-sm text-muted">{t.none}</p>
       ) : (
-        <ul id={SLASH_MENU_ID} role="listbox" aria-label="Comandos" className="max-h-80 overflow-y-auto py-1">
+        <ul id={SLASH_MENU_ID} role="listbox" aria-label={t.menu} className="max-h-80 overflow-y-auto py-1">
           {commands.map((command, i) => {
             const groupStart = i === 0 || commands[i - 1].group !== command.group;
             return (
               <li key={command.name} role="presentation">
                 {groupStart && (
                   <div className="label px-4 pt-2 pb-1" aria-hidden>
-                    {command.group}
+                    {t.groups[command.group]}
                   </div>
                 )}
                 <div

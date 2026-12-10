@@ -1,4 +1,6 @@
 import type { Mode } from "../components/QuestionForm";
+import { pick } from "../i18n";
+import { ask } from "../i18n/ask";
 
 /** The five companies in scope, with the article Portuguese uses before each name. */
 export const COMPANIES = [
@@ -11,19 +13,15 @@ export const COMPANIES = [
 
 export type Company = (typeof COMPANIES)[number];
 
+/** "3T26" -> "2T26", "1Q26" -> "4Q25": the quarter before, in the same notation. */
+export function previousQuarter(label: string): string {
+  const n = Number(label[0]);
+  const letter = label[1];
+  const year = Number(label.slice(-2));
+  return n > 1 ? `${n - 1}${letter}${label.slice(-2)}` : `4${letter}${String(year - 1).padStart(2, "0")}`;
+}
+
 /** Ready questions about one company, the kind each mode answers best. */
-export function examplesFor(mode: Mode, c: Company): string[] {
-  const of = `${c.of} ${c.name}`;
-  const bank = c.ticker === "ITUB4";
-  return mode === "ask"
-    ? [
-        `Qual foi o lucro líquido ${of} no 3T26?`,
-        bank ? `Como evoluiu a carteira de crédito ${of} no 3T26?` : `Qual foi a receita líquida ${of} no 3T26?`,
-        `${c.name} divulgou algum fato relevante em 2026?`,
-      ]
-    : [
-        `Qual o P/L ${of}?`,
-        bank ? `Qual o dividend yield ${of}?` : `Qual foi a margem líquida ${of} no 3T26?`,
-        `Quanto o lucro ${of} variou do 2T26 para o 3T26?`,
-      ];
+export function examplesFor(mode: Mode, c: Company, quarter: string): string[] {
+  return pick(ask).examplesFor(mode, c, quarter, previousQuarter(quarter));
 }

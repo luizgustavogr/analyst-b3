@@ -3,7 +3,7 @@
 [![CI](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7480.svg)](LICENSE)
 
-Ask in Portuguese about Petrobras, Vale, Itaú, WEG and Ambev, and get answers built only from
+Ask in English or Portuguese about Petrobras, Vale, Itaú, WEG and Ambev, and get answers built only from
 the public filings those companies send to CVM, Brazil's securities regulator, with every
 number linked to its source: the exact page of the PDF, or the line of the financial
 statements.
@@ -22,18 +22,21 @@ streamed live, and each citation in the answer jumps to its source](docs/images/
   is and lets you collect or reprocess with an admin token.
 - **Measured, not assumed.** A labeled evaluation set scores interpretation, retrieval and
   answers layer by layer ([Evaluation](#evaluation)).
+- **English or Portuguese.** The interface opens in English; a switch beside the theme button
+  turns it to Portuguese and is remembered. Answers, figures and dates follow the chosen
+  language, while the filings searched stay in Portuguese, as CVM publishes them.
 - **Free to run.** Gemini's free tier for generation, guarded by a quota counter; embeddings
   run locally on ONNX Runtime. No paid service anywhere.
 
 | Answer with CVM figures (light theme) | Operations panel |
 | --- | --- |
-| ![Answer about Petrobras' 4Q25 net income with two CVM figures](docs/images/ask-light.png) | ![Operations page: headline numbers and a bar per document type](docs/images/ops-light.png) |
+| ![Answer about Petrobras' 3Q26 net income with two CVM figures and the cited release](docs/images/ask-light.png) | ![Operations page: headline numbers and a bar per document type](docs/images/ops-light.png) |
 | **Agent answer and its sources (dark theme)** | **On a phone** |
 | ![Agent timeline, answer and market sources in the dark theme](docs/images/agent-dark.png) | ![Operations page on a 390px screen, dark theme](docs/images/ops-phone-dark.png) |
 
 ## Architecture
 
-Three views of the same system (labels in Portuguese, like the interface).
+Three views of the same system (labels in Portuguese).
 
 **Layers.** The browser talks only to nginx, which serves the build and forwards `/api` to
 FastAPI. The API's routes fall into four groups and lean on Gemini, the dados-b3 MCP server,

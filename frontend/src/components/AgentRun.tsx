@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AgentResult } from "../api/types";
-import { seconds } from "../lib/format";
+import { pick } from "../i18n";
+import { answer as texts } from "../i18n/answer";
+import { metricLabel, seconds } from "../lib/format";
 import { type TimedStep, buildTimeline } from "../lib/timeline";
 import { AnswerCard, type Readout, SourceSection } from "./AskAnswer";
 import { AgentCitations } from "./Citations";
@@ -30,24 +32,25 @@ export function AgentRun({
   const items = buildTimeline(startedAt, steps, finishedAt);
   const running = finishedAt === null;
   const now = useNow(running);
+  const t = pick(texts).agent;
 
   return (
     <section className="space-y-6">
       <div className="card">
       <div className="card-head">
-        <span className="label text-ink">Execução do agente</span>
+        <span className="label text-ink">{t.run}</span>
         <span className="label flex items-center gap-2">
           {running ? (
             <>
-              <span className="text-accent">rodando</span>
+              <span className="text-accent">{t.running}</span>
               <span className="caret" aria-hidden />
             </>
           ) : (
-            <span className="text-pos">concluído · {seconds((finishedAt ?? now) - startedAt)}</span>
+            <span className="text-pos">{t.done} · {seconds((finishedAt ?? now) - startedAt)}</span>
           )}
         </span>
       </div>
-      <ol aria-label="Passos do agente" className="px-5 py-4">
+      <ol aria-label={t.steps} className="px-5 py-4">
         {items.map((it, i) => {
           const done = it.end !== undefined;
           const last = i === items.length - 1;
@@ -59,7 +62,7 @@ export function AgentRun({
                   done ? "border-accent/40 bg-accent-soft text-accent" : "border-line bg-surface"
                 }`}
               >
-                {done ? <Icon name={(it.icon in ICONS ? it.icon : "read") as IconName} /> : <span className="spinner" aria-label="em andamento" />}
+                {done ? <Icon name={(it.icon in ICONS ? it.icon : "read") as IconName} /> : <span className="spinner" aria-label={t.inProgress} />}
               </span>
               <div className="min-w-0 flex-1 pt-1">
                 <div className="flex items-baseline justify-between gap-3">
@@ -78,14 +81,14 @@ export function AgentRun({
       </div>
 
       {running && !result && (
-        <AnswerSkeleton label={steps.some((s) => s.type === "answering") ? "Escrevendo a resposta…" : "O agente está trabalhando…"} sources={1} />
+        <AnswerSkeleton label={steps.some((s) => s.type === "answering") ? t.writing : t.working} sources={1} />
       )}
       {result && (
         <>
           <AnswerCard
             found={result.found}
             grounded={result.grounded}
-            meta={`${seconds(result.elapsed_ms)} · ${result.llm_calls} chamadas ao LLM`}
+            meta={`${seconds(result.elapsed_ms)} · ${t.llmCalls(result.llm_calls)}`}
             answer={result.answer}
             ids={new Set(result.citations.map((c) => c.id))}
             hero={agentReadout(result)}
@@ -97,7 +100,7 @@ export function AgentRun({
             ))}
           </AnswerCard>
           {result.citations.length > 0 && (
-            <SourceSection title="Fontes">
+            <SourceSection title={t.sources}>
               <AgentCitations citations={result.citations} />
             </SourceSection>
           )}
@@ -113,7 +116,7 @@ function agentReadout(result: AgentResult): Readout | null {
   if (!c) return null;
   const d = c.data as { metric?: string; value?: string; period?: string; derived?: boolean; ticker?: string };
   if (!d.value) return null;
-  const what = String(d.metric ?? "").replaceAll("_", " ");
+  const what = metricLabel(String(d.metric ?? ""));
   return {
     id: c.id,
     label: d.ticker ? `${d.ticker} · ${what}` : what,

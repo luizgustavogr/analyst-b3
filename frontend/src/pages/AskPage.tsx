@@ -6,6 +6,8 @@ import { AnswerSkeleton } from "../components/Skeleton";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { HowToPanel } from "../components/HowToPanel";
 import { QuestionForm } from "../components/QuestionForm";
+import { pick } from "../i18n";
+import { ask as askTexts } from "../i18n/ask";
 import { useAskSession } from "../lib/askSession";
 
 export function AskPage() {
@@ -13,6 +15,7 @@ export function AskPage() {
   const companies = useQuery({ queryKey: ["companies"], queryFn: api.companies, staleTime: Infinity });
   // Draft, answer and agent run live above the routes: they survive a visit to Operação.
   const { draft, setDraft, mode, ask, agent, busy, submit, cancelAgent } = useAskSession();
+  const t = pick(askTexts).page;
 
   return (
     <div className="space-y-8">
@@ -27,7 +30,7 @@ export function AskPage() {
       />
 
       {mode === "ask" && ask.isPending && (
-        <AnswerSkeleton label="Buscando nos documentos e nos números da CVM…" />
+        <AnswerSkeleton label={t.searching} />
       )}
       {mode === "ask" && ask.isError && <ErrorMessage error={ask.error} />}
       {mode === "ask" && ask.data && <AskAnswer result={ask.data} />}
@@ -42,7 +45,7 @@ export function AskPage() {
           />
           {agent.busy && (
             <button type="button" onClick={cancelAgent} className="link text-xs text-muted">
-              Cancelar
+              {t.cancel}
             </button>
           )}
         </div>

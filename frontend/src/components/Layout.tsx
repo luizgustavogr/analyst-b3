@@ -1,4 +1,7 @@
 import { Link, NavLink, Outlet } from "react-router";
+import { pick, useLang } from "../i18n";
+import { layout } from "../i18n/layout";
+import { LanguageToggle } from "./LanguageToggle";
 import { ThemeToggle } from "./ThemeToggle";
 import { UsageBadge } from "./UsageBadge";
 
@@ -14,27 +17,29 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 // "end": Início is lit only on / itself; Fórum stays lit on /forum/123 too.
 // "wide": only from sm up. Five tabs don't fit a phone; the logo already leads home.
 const TABS = [
-  { to: "/", label: "Início", end: true, wide: true },
-  { to: "/perguntas", label: "Perguntas", end: true },
-  { to: "/forum", label: "Fórum", end: false },
-  { to: "/impacto", label: "Impacto", end: true },
-  { to: "/rede", label: "Rede", end: true },
-  { to: "/operacao", label: "Operação", end: true },
-];
+  { to: "/", key: "home", end: true, wide: true },
+  { to: "/perguntas", key: "ask", end: true },
+  { to: "/forum", key: "forum", end: false },
+  { to: "/impacto", key: "impact", end: true },
+  { to: "/rede", key: "network", end: true },
+  { to: "/operacao", key: "ops", end: true },
+] as const;
 
 export function Layout() {
+  useLang(); // the header re-renders on a switch, before the routes remount
+  const t = pick(layout);
   return (
     <div className="flex min-h-screen flex-col">
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-panel focus:px-3 focus:py-2"
       >
-        Pular para o conteúdo
+        {t.skip}
       </a>
       <header className="sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-stretch justify-between gap-2 px-4 sm:gap-3 sm:px-5">
           <div className="flex min-w-0 items-stretch gap-2.5 sm:gap-6">
-            <Link to="/" aria-label="Analista B3, início" className="flex shrink-0 items-center gap-2.5 font-mono text-sm font-semibold tracking-[0.04em] whitespace-nowrap text-ink">
+            <Link to="/" aria-label={t.logo} className="flex shrink-0 items-center gap-2.5 font-mono text-sm font-semibold tracking-[0.04em] whitespace-nowrap text-ink">
               <span className="grid size-6 place-items-center bg-accent text-accent-ink" aria-hidden>
                 <svg viewBox="0 0 20 20" className="size-4">
                   <path d="M2 15 7.5 9l3.5 3.5L18 5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="square" />
@@ -45,20 +50,21 @@ export function Layout() {
               </span>
             </Link>
             <nav className="flex min-w-0 items-stretch overflow-x-auto border-x border-line [scrollbar-width:none]">
-              {TABS.map((t) => (
+              {TABS.map((item) => (
                 <NavLink
-                  key={t.to}
-                  to={t.to}
-                  end={t.end}
-                  className={(state) => `${tab(state)}${"wide" in t ? " max-sm:hidden" : ""}`}
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={(state) => `${tab(state)}${"wide" in item ? " max-sm:hidden" : ""}`}
                 >
-                  {t.label}
+                  {t.tabs[item.key]}
                 </NavLink>
               ))}
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <UsageBadge />
+            <LanguageToggle />
             <ThemeToggle />
           </div>
         </div>
@@ -71,10 +77,10 @@ export function Layout() {
         <div className="label mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <span className="flex items-center gap-2 text-pos">
             <span className="dot dot-live" aria-hidden />
-            Fonte: dados abertos da CVM
+            {t.footer.source}
           </span>
-          <span>Respostas com citação da fonte</span>
-          <span className="sm:ml-auto">Não é recomendação de investimento</span>
+          <span>{t.footer.cited}</span>
+          <span className="sm:ml-auto">{t.footer.advice}</span>
         </div>
       </footer>
     </div>

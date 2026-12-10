@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.agent.graph import build_graph, final_answer
 from app.agent.tools import SourceRegistry, build_tools
 from app.core.config import get_settings
+from app.core.language import DEFAULT_LANGUAGE, Language
 from app.core.logging import get_logger
 from app.llm.provider import get_provider
 from app.rag.citations import inline_ids, reconcile
@@ -34,30 +35,54 @@ class ToolCallOut(BaseModel):
     ms: int
 
 
-MARKET_DISCLAIMER = (
-    "Dados de mercado: dados-b3, projeto independente, sem vínculo com a B3 ou a CVM "
-    "(fim de dia; fonte: COTAHIST da B3 e arquivos da CVM). Não é recomendação de investimento."
-)
-
-
-IMPACT_DISCLAIMER = (
-    "Reação do preço: retorno anormal estimado pelo modelo de mercado (BOVA11), com preços "
-    "do COTAHIST da B3. Associação estatística, não prova de causa. Não é recomendação de "
-    "investimento."
-)
-
-
-NETWORK_DISCLAIMER = (
-    "Rede do mercado: correlação dos retornos diários do último ano (preços do COTAHIST da B3, "
-    "Brent da EIA, dólar PTAX do Banco Central, minério de ferro da bolsa de Dalian). "
-    "Associação, não causa. Não é recomendação de investimento."
-)
-EVENTS_DISCLAIMER = (
-    "Eventos macro: reuniões do Copom (Banco Central), choques do Brent (EIA), do dólar (PTAX) "
-    "e do minério (Dalian) e picos de notícias sobre o Brasil (GDELT); reação medida pelo "
-    "retorno além da média do próprio ativo. Associação, não causa. Não é recomendação de "
-    "investimento."
-)
+# Shown with the answer whenever it relies on that kind of source, in the answer's language.
+DISCLAIMERS: dict[Language, dict[str, str]] = {
+    "pt": {
+        "market": (
+            "Dados de mercado: dados-b3, projeto independente, sem vínculo com a B3 ou a CVM "
+            "(fim de dia; fonte: COTAHIST da B3 e arquivos da CVM). Não é recomendação de "
+            "investimento."
+        ),
+        "impact": (
+            "Reação do preço: retorno anormal estimado pelo modelo de mercado (BOVA11), com "
+            "preços do COTAHIST da B3. Associação estatística, não prova de causa. Não é "
+            "recomendação de investimento."
+        ),
+        "network": (
+            "Rede do mercado: correlação dos retornos diários do último ano (preços do COTAHIST "
+            "da B3, Brent da EIA, dólar PTAX do Banco Central, minério de ferro da bolsa de "
+            "Dalian). Associação, não causa. Não é recomendação de investimento."
+        ),
+        "macro": (
+            "Eventos macro: reuniões do Copom (Banco Central), choques do Brent (EIA), do dólar "
+            "(PTAX) e do minério (Dalian) e picos de notícias sobre o Brasil (GDELT); reação "
+            "medida pelo retorno além da média do próprio ativo. Associação, não causa. Não é "
+            "recomendação de investimento."
+        ),
+    },
+    "en": {
+        "market": (
+            "Market data: dados-b3, an independent project not affiliated with B3 or CVM "
+            "(end of day; source: B3's COTAHIST and CVM files). Not investment advice."
+        ),
+        "impact": (
+            "Price reaction: abnormal return estimated with the market model (BOVA11), on "
+            "prices from B3's COTAHIST. Statistical association, not proof of cause. Not "
+            "investment advice."
+        ),
+        "network": (
+            "Market network: correlation of daily returns over the last year (prices from "
+            "B3's COTAHIST, Brent from the EIA, the Central Bank's PTAX dollar, iron ore from "
+            "the Dalian exchange). Association, not cause. Not investment advice."
+        ),
+        "macro": (
+            "Macro events: Copom meetings (Central Bank of Brazil), shocks in Brent (EIA), the "
+            "dollar (PTAX) and iron ore (Dalian) and spikes in news about Brazil (GDELT); the "
+            "reaction is the return beyond the asset's own average. Association, not cause. Not "
+            "investment advice."
+        ),
+    },
+}
 
 
 class AgentResult(BaseModel):
@@ -77,7 +102,12 @@ class AgentResult(BaseModel):
     disclaimers: list[str] = []
 
 
-def agent_events(db: Session, question: str, purpose: str = "agent") -> Iterator[dict[str, Any]]:
+def agent_events(
+    db: Session,
+    question: str,
+    purpose: str = "agent",
+    language: Language = DEFAULT_LANGUAGE,
+) -> Iterator[dict[str, Any]]:
     """The agent's run as events, as they happen (for /agent/stream):
 
     - step: the model decided to call a tool (tool, args)
@@ -92,7 +122,13 @@ def agent_events(db: Session, question: str, purpose: str = "agent") -> Iterator
     provider = get_provider()
     registry = SourceRegistry()
     graph = build_graph(
-        db, provider, build_tools(db, registry), settings.agent_max_llm_calls, registry, purpose
+        db,
+        provider,
+        build_tools(db, registry, language),
+        settings.agent_max_llm_calls,
+        registry,
+        purpose,
+        language,
     )
     initial = {
         "messages": [("user", question)],
@@ -122,13 +158,18 @@ def agent_events(db: Session, question: str, purpose: str = "agent") -> Iterator
     final = final_answer(state)
     if final is None:
         raise AgentFailed("the agent ended without calling responder")
-    result = _result(question, final, state, registry, provider.model_name, started)
+    result = _result(question, final, state, registry, provider.model_name, started, language)
     yield {"type": "answer", "result": result}
 
 
-def run_agent(db: Session, question: str, purpose: str = "agent") -> AgentResult:
+def run_agent(
+    db: Session,
+    question: str,
+    purpose: str = "agent",
+    language: Language = DEFAULT_LANGUAGE,
+) -> AgentResult:
     result = None
-    for event in agent_events(db, question, purpose):
+    for event in agent_events(db, question, purpose, language):
         if event["type"] == "answer":
             result = event["result"]
     if result is None:
@@ -143,6 +184,7 @@ def _result(
     registry: SourceRegistry,
     model: str,
     started: float,
+    language: Language,
 ) -> AgentResult:
     listed = final.get("ids") or []
     text = final.get("resposta", "")
@@ -168,12 +210,12 @@ def _result(
         model=model,
         elapsed_ms=int((time.monotonic() - started) * 1000),
         disclaimers=[
-            text
-            for kinds, text in (
-                (("market",), MARKET_DISCLAIMER),
-                (("impact",), IMPACT_DISCLAIMER),
-                (("network", "path"), NETWORK_DISCLAIMER),  # a path is read from the network
-                (("macro",), EVENTS_DISCLAIMER),
+            DISCLAIMERS[language][name]
+            for name, kinds in (
+                ("market", ("market",)),
+                ("impact", ("impact",)),
+                ("network", ("network", "path")),  # a path is read from the network
+                ("macro", ("macro",)),
             )
             if any(registry.sources[i].kind in kinds for i in cited)
         ],

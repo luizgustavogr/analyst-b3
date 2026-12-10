@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/client";
-import { eventOfDocument, FLAG_LABELS, IMPACT_DOC_TYPES, impactLink, pct, quoteTicker, signed } from "../lib/impact";
+import { pick } from "../i18n";
+import { answer } from "../i18n/answer";
+import { eventOfDocument, flagLabels, IMPACT_DOC_TYPES, impactLink, pct, quoteTicker, signed } from "../lib/impact";
 
 /**
  * On a cited material fact or earnings release: how the price reacted to it.
@@ -21,11 +23,12 @@ export function ImpactBadge({ ticker, documentId, docType }: { ticker: string; d
   const s = event?.study;
   if (!measured || !event || !s) return null;
 
-  const warning = s.flags.map((f) => FLAG_LABELS[f].short).join(", ");
+  const t = pick(answer).impactBadge;
+  const warning = s.flags.map((f) => flagLabels()[f].short).join(", ");
   return (
     <Link
       to={impactLink(quote, event.delivered_on)}
-      title={`Reação do preço de ${quote}: retorno anormal acumulado e teste z${warning ? ` (atenção: ${warning})` : ""}`}
+      title={t.title(quote, warning)}
       className={`num mt-3 inline-flex items-center gap-2 border px-2 py-0.5 text-xs transition-colors duration-150 hover:border-accent ${
         s.significant ? "border-accent/50 bg-accent-soft text-ink" : "border-line text-muted"
       }`}
@@ -34,8 +37,8 @@ export function ImpactBadge({ ticker, documentId, docType }: { ticker: string; d
         {s.car >= 0 ? "▲" : "▼"}
       </span>
       <span>
-        Reação {pct(s.car, 1)} · z {signed(s.z, 1)}
-        {s.significant ? " · significativa" : ""}
+        {t.reaction} {pct(s.car, 1)} · z {signed(s.z, 1)}
+        {s.significant ? t.significant : ""}
         {warning ? " · ⚠" : ""}
       </span>
     </Link>

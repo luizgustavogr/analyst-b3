@@ -11,9 +11,24 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.core.language import DEFAULT_LANGUAGE, Language
 from app.cvm.scope import COMPANIES
 
-_ORDINALS = {"primeiro": 1, "segundo": 2, "terceiro": 3, "quarto": 4}
+# Questions come in Portuguese or English; the rules read both.
+_ORDINALS = {
+    "primeiro": 1,
+    "segundo": 2,
+    "terceiro": 3,
+    "quarto": 4,
+    "first": 1,
+    "second": 2,
+    "third": 3,
+    "fourth": 4,
+    "1st": 1,
+    "2nd": 2,
+    "3rd": 3,
+    "4th": 4,
+}
 
 # Phrases (lowercase, no accents) -> metric names in the `metrics` catalog.
 # Longer phrases are checked first, so "lucro bruto" doesn't also count as "lucro".
@@ -41,6 +56,30 @@ METRIC_PHRASES: dict[str, tuple[str, ...]] = {
     "patrimonio liquido": ("patrimonio_liquido",),
     "ativo total": ("ativo_total",),
     "caixa": ("caixa_e_equivalentes", "caixa_e_aplicacoes"),
+    # English
+    "net debt": ("divida_liquida", "divida_liquida_sem_arrendamentos"),
+    "gross debt": ("divida_bruta", "divida_bruta_sem_arrendamentos"),
+    "debt": ("divida_liquida", "divida_bruta"),
+    "gross profit": ("lucro_bruto",),
+    "net income": ("lucro_liquido_controladores", "lucro_liquido"),
+    "net profit": ("lucro_liquido_controladores", "lucro_liquido"),
+    "net loss": ("lucro_liquido_controladores", "lucro_liquido"),
+    "earnings": ("lucro_liquido_controladores",),
+    "profit": ("lucro_liquido_controladores",),
+    "net revenue": ("receita_liquida",),
+    "net sales": ("receita_liquida",),
+    "financial intermediation": (
+        "receita_intermediacao_financeira",
+        "despesa_intermediacao_financeira",
+        "resultado_bruto_intermediacao",
+    ),
+    "revenue": ("receita_liquida", "receita_intermediacao_financeira"),
+    "sales": ("receita_liquida",),
+    "financial result": ("resultado_financeiro",),
+    "shareholders equity": ("patrimonio_liquido",),
+    "equity": ("patrimonio_liquido",),
+    "total assets": ("ativo_total",),
+    "cash": ("caixa_e_equivalentes", "caixa_e_aplicacoes"),
 }
 
 
@@ -52,11 +91,15 @@ class Period:
 
     @property
     def label(self) -> str:
+        return self.label_in(DEFAULT_LANGUAGE)
+
+    def label_in(self, language: Language) -> str:
+        """4T25 / 2025 / mais recente; 4Q25 / 2025 / latest in English."""
         if self.kind == "quarter":
-            return f"{self.quarter}T{self.year % 100:02d}"
+            return f"{self.quarter}{'Q' if language == 'en' else 'T'}{self.year % 100:02d}"
         if self.kind == "year":
             return str(self.year)
-        return "mais recente"
+        return "latest" if language == "en" else "mais recente"
 
     def end(self) -> date | None:
         """Last day of the period (quarters end on 31/03, 30/06, 30/09, 31/12)."""
@@ -115,7 +158,23 @@ _MONTHS = {
     "novembro": 11,
     "dezembro": 12,
 }
-_MONTH_ABBREVIATIONS = {name[:3]: number for name, number in _MONTHS.items()}
+_MONTHS_EN = {
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+}
+_MONTH_ABBREVIATIONS = {
+    name[:3]: number for name, number in (*_MONTHS.items(), *_MONTHS_EN.items())
+}
 # Relative years, resolved against today's date ("deste ano" = the current year).
 _RELATIVE_YEARS = {
     "deste ano": 0,
@@ -125,6 +184,11 @@ _RELATIVE_YEARS = {
     "do ano passado": -1,
     "ano passado": -1,
     "do ano anterior": -1,
+    "this year": 0,
+    "current year": 0,
+    "last year": -1,
+    "previous year": -1,
+    "prior year": -1,
 }
 _YEAR = r"(\d{4}|" + "|".join(sorted(_RELATIVE_YEARS, key=len, reverse=True)) + ")"
 
@@ -141,20 +205,33 @@ def _find_period(question: str, today: date) -> Period | None:
     norm = normalize(question)
     if m := re.search(r"\b([1-4])\s*[tq]\s*(\d{4}|\d{2})\b", norm):  # 4T25, 1Q26, 3T2025
         return Period("quarter", 2000 + int(m[2][-2:]), int(m[1]))
+    if m := re.search(r"\bq([1-4])\s*(?:of\s+)?(\d{4}|\d{2})\b", norm):  # Q3 2026, Q3'26
+        return Period("quarter", 2000 + int(m[2][-2:]), int(m[1]))
     if m := re.search(
         rf"\b(primeiro|segundo|terceiro|quarto|[1-4])\s*o?\s+trimestre\s+(?:de\s+)?{_YEAR}", norm
     ):
         quarter = _ORDINALS.get(m[1]) or int(m[1])
         return Period("quarter", _year(m[2], today), quarter)
+    if m := re.search(
+        rf"\b(first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter\s+(?:of\s+)?{_YEAR}", norm
+    ):
+        return Period("quarter", _year(m[2], today), _ORDINALS[m[1]])
     # A month means the quarter that contains it ("junho de 2026" = 2T26); for balance
     # sheet items that is the position at the end of the quarter.
     months = "|".join(_MONTHS)
     if m := re.search(rf"\b({months})\s+(?:de\s+)?{_YEAR}", norm):
         return Period("quarter", _year(m[2], today), _quarter_of(_MONTHS[m[1]]))
+    months_en = "|".join(_MONTHS_EN)
+    if m := re.search(rf"\b({months_en}),?\s+(?:of\s+)?{_YEAR}", norm):  # June 2026
+        return Period("quarter", _year(m[2], today), _quarter_of(_MONTHS_EN[m[1]]))
     abbreviations = "|".join(_MONTH_ABBREVIATIONS)
     if m := re.search(rf"\b({abbreviations})/(\d{{2}}|\d{{4}})\b", norm):  # jun/26
         return Period("quarter", 2000 + int(m[2][-2:]), _quarter_of(_MONTH_ABBREVIATIONS[m[1]]))
-    if re.search(r"ultimo trimestre|trimestre mais recente|ultimo resultado|mais recente", norm):
+    if re.search(
+        r"ultimo trimestre|trimestre mais recente|ultimo resultado|mais recente"
+        r"|(?:last|latest|most recent) (?:quarter|results?)|\bmost recent\b",
+        norm,
+    ):
         return Period("latest")
     if m := re.search(rf"\b{_YEAR}\b", norm):
         if m[1] in _RELATIVE_YEARS or m[1].startswith("20"):

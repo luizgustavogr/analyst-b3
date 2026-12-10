@@ -2,103 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import { COMPANIES } from "../lib/companies";
+import { locale, pick } from "../i18n";
+import { home } from "../i18n/home";
 import { quarter } from "../lib/format";
 
-const PIPELINE = [
-  {
-    step: "Coleta",
-    body: "Todo dia, o sistema baixa dos dados abertos da CVM os documentos que as empresas enviam (fatos relevantes, press-releases, relatórios) e as demonstrações trimestrais e anuais (ITR e DFP).",
-  },
-  {
-    step: "Indexação",
-    body: "Cada PDF é lido, dividido em trechos e transformado em vetores, para que a busca encontre o trecho certo pelo sentido da pergunta, não só pelas palavras.",
-  },
-  {
-    step: "Resposta",
-    body: "Para cada pergunta, os trechos e números mais relevantes vão para o modelo de linguagem, que responde citando cada fonte. Sem fonte válida, ele diz que não encontrou.",
-  },
-];
-
-const MODES = [
-  {
-    name: "Perguntar",
-    cost: "1 chamada ao modelo",
-    body: "Para o que está nos documentos e nos balanços: lucro, receita, dívida, fatos relevantes, guidance.",
-    example: "Qual foi o lucro líquido da Petrobras no 3T26?",
-  },
-  {
-    name: "Agente",
-    cost: "2 a 4 chamadas",
-    body: "Para o que precisa juntar fontes ou fazer contas: cotação, P/L, dividend yield, margens, comparações entre empresas.",
-    example: "O P/L da Petrobras está acima ou abaixo do da Vale?",
-  },
-];
-
-/** One card per tab of the header: what it is for and how to use it. */
-const GUIDE = [
-  {
-    to: "/",
-    tab: "Início",
-    what: "Esta página: o que a plataforma faz, como ela responde e quais empresas cobre.",
-    how: ["Comece aqui para ver as empresas cobertas e quantos documentos de cada uma já entram nas buscas."],
-  },
-  {
-    to: "/perguntas",
-    tab: "Perguntas",
-    what: "O analista: pergunte em português sobre as empresas cobertas e receba a resposta com a fonte de cada número.",
-    how: [
-      "Escolha a empresa num cartão ou diga o nome na pergunta, com o período (3T26, 2025).",
-      "Use Perguntar para documentos e balanços; Agente para cotação, múltiplos, contas e comparações.",
-      "Digite / no início do campo para os comandos prontos (/lucro, /pl, /agente…).",
-      "Clique na marca ao lado de cada número (P1, M1, C1…) para ver de onde ele veio.",
-    ],
-  },
-  {
-    to: "/forum",
-    tab: "Fórum",
-    what: "Dúvidas e respostas entre quem usa a plataforma, sobre ela ou sobre as empresas.",
-    how: [
-      "Filtre os tópicos por empresa ou abra um para ler as respostas.",
-      "Em + Novo tópico, escolha um apelido (sem cadastro), o título, a empresa e a dúvida.",
-      "Respostas da equipe trazem o selo Equipe; texto impróprio pode ser denunciado.",
-    ],
-  },
-  {
-    to: "/impacto",
-    tab: "Impacto",
-    what: "Quanto a ação subiu ou caiu além do esperado em volta de cada fato relevante e divulgação de resultado.",
-    how: [
-      "Escolha a empresa; os eventos aparecem dos mais recentes para os mais antigos.",
-      "Abra um evento para ver o gráfico da reação, o teste z e os documentos daquele dia (com link para o PDF).",
-      "Significativo quer dizer que o movimento ficou fora do normal da ação; não prova causa.",
-    ],
-  },
-  {
-    to: "/rede",
-    tab: "Rede",
-    what: "Quem anda com quem na bolsa: as ações mais negociadas, o Ibovespa, o petróleo, o dólar e o minério no último ano.",
-    how: [
-      "Clique num ativo do grafo para ver com quem ele mais se correlaciona e o seu grupo.",
-      "No Caminho de contágio, escolha a origem (Brent, dólar, minério…) e veja por onde um choque chega ao ativo.",
-      "Na lista de eventos macro (Copom, choques, picos de notícias), clique num evento para pintar a árvore pela reação de cada ativo.",
-    ],
-  },
-  {
-    to: "/operacao",
-    tab: "Operação",
-    what: "Os bastidores: onde cada documento da CVM está no caminho até entrar nas buscas, e as últimas coletas.",
-    how: [
-      "Veja quantos documentos estão em cada etapa, por tipo, e o resultado das últimas coletas.",
-      "As ações Coletar da CVM e Reprocessar falhas pedem o token de administrador.",
-    ],
-  },
-];
+/** One card per tab of the header, in the header's order (texts in src/i18n/home.ts). */
+const GUIDE_ORDER = ["/", "/perguntas", "/forum", "/impacto", "/rede", "/operacao"];
 
 /** The front door: what the platform is, how it answers and where to start. */
 export function HomePage() {
   // Same query (and cache) as the board on the Perguntas page.
   const companies = useQuery({ queryKey: ["companies"], queryFn: api.companies, staleTime: Infinity });
   const total = companies.data?.reduce((sum, c) => sum + c.documents, 0);
+  const t = pick(home);
 
   return (
     <div className="space-y-16">
@@ -106,50 +22,51 @@ export function HomePage() {
       <section className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
         <div>
           <p className="label flex items-center gap-2">
-            <span className="text-accent">●</span> Analista B3 · pesquisa com fonte
+            <span className="text-accent">●</span> {t.hero.eyebrow}
           </p>
           <h1 className="mt-3 text-3xl leading-[1.1] font-semibold tracking-tight text-ink sm:text-[2.75rem]">
-            Pergunte sobre empresas da B3 e veja <span className="text-accent">de onde vem</span> cada número.
+            {t.hero.titleBefore}
+            <span className="text-accent">{t.hero.titleAccent}</span>
+            {t.hero.titleAfter}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
-            Um analista que lê os documentos oficiais enviados à CVM e responde em português, citando a fonte de
-            cada dado: o balanço, a página do PDF, a cotação ou a conta feita.
+            {t.hero.lead}
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link to="/perguntas" className="btn btn-primary">
-              Começar a perguntar
+              {t.hero.start}
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
                 <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="square" />
               </svg>
             </Link>
             <Link to="/operacao" className="btn btn-secondary">
-              Ver os dados coletados
+              {t.hero.data}
             </Link>
           </div>
         </div>
 
-        <figure className="card overflow-hidden border-t-2 border-t-accent" aria-label="Exemplo de resposta">
+        <figure className="card overflow-hidden border-t-2 border-t-accent" aria-label={t.sample.label}>
           <div className="card-head">
-            <span className="label text-ink">Exemplo</span>
-            <span className="label text-pos">● com fontes</span>
+            <span className="label text-ink">{t.sample.title}</span>
+            <span className="label text-pos">{t.sample.sourced}</span>
           </div>
           <div className="space-y-4 p-5">
             <p className="num text-sm text-muted">
-              <span className="text-accent">&gt;</span> Qual foi o lucro líquido da Petrobras no 3T26?
+              <span className="text-accent">&gt;</span> {t.sample.question}
             </p>
             <div>
-              <div className="label">PETR4 · lucro líquido</div>
+              <div className="label">{t.sample.metric}</div>
               <div className="num mt-1 text-[2.25rem] leading-none font-semibold tracking-tight text-accent">
-                R$ 39,75 bi
+                {t.sample.value}
               </div>
             </div>
             <p className="text-sm leading-relaxed text-ink">
-              No 3T26, a Petrobras registrou lucro líquido de R$ 39,75 bilhões{" "}
-              <span className="num bg-accent-soft px-1 text-[0.72rem] font-medium text-accent">F1</span>, segundo
-              o ITR enviado à CVM.
+              {t.sample.before}{" "}
+              <span className="num bg-accent-soft px-1 text-[0.72rem] font-medium text-accent">F1</span>
+              {t.sample.after}
             </p>
             <figcaption className="label border-t border-line pt-3">
-              F1 · ITR 3T26 · demonstração do resultado
+              {t.sample.caption}
             </figcaption>
           </div>
         </figure>
@@ -161,10 +78,10 @@ export function HomePage() {
           id="como-usar-plataforma"
           className="label mb-4 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line"
         >
-          Como usar a plataforma?
+          {t.howToUse}
         </h2>
         <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {GUIDE.map((g) => (
+          {GUIDE_ORDER.map((to) => ({ to, ...t.guide[to] })).map((g) => (
             <li key={g.to} className="card flex flex-col p-5">
               <h3>
                 <Link
@@ -193,10 +110,10 @@ export function HomePage() {
       {/* How an answer is made. */}
       <section>
         <h2 className="label mb-4 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
-          Como funciona
+          {t.howItWorks}
         </h2>
         <ol className="grid gap-px border border-line bg-line md:grid-cols-3">
-          {PIPELINE.map((p, i) => (
+          {t.pipeline.map((p, i) => (
             <li key={p.step} className="bg-panel p-5">
               <span className="num text-xs font-semibold text-accent">{String(i + 1).padStart(2, "0")}</span>
               <h3 className="mt-1 text-base font-semibold text-ink">{p.step}</h3>
@@ -209,10 +126,10 @@ export function HomePage() {
       {/* The two ways to ask. */}
       <section>
         <h2 className="label mb-4 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
-          Dois modos de perguntar
+          {t.twoModes}
         </h2>
         <div className="grid gap-3 md:grid-cols-2">
-          {MODES.map((m) => (
+          {t.modes.map((m) => (
             <div key={m.name} className="card p-5">
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="font-mono text-sm font-semibold tracking-[0.06em] text-accent uppercase">{m.name}</h3>
@@ -230,8 +147,8 @@ export function HomePage() {
       {/* What is covered, with live numbers. */}
       <section>
         <h2 className="label mb-4 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
-          Empresas cobertas
-          {total !== undefined && <span className="text-faint">· {total.toLocaleString("pt-BR")} documentos pesquisáveis</span>}
+          {t.covered}
+          {total !== undefined && <span className="text-faint">· {t.searchable(total.toLocaleString(locale()))}</span>}
         </h2>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {COMPANIES.map((c) => {
@@ -241,7 +158,7 @@ export function HomePage() {
                 <div className="num text-lg font-semibold text-ink">{c.ticker}</div>
                 <div className="text-sm text-muted">{c.name}</div>
                 <div className="label mt-2">
-                  {stats ? `${stats.documents} docs` : "–"}
+                  {stats ? t.docs(stats.documents) : "–"}
                   {stats?.latest_period ? ` · ${quarter(stats.latest_period)}` : ""}
                 </div>
               </li>
@@ -252,22 +169,13 @@ export function HomePage() {
 
       {/* Honest limits. */}
       <section className="card grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center">
-        <h2 className="label text-ink">Bom saber</h2>
+        <h2 className="label text-ink">{t.goodToKnow}</h2>
         <ul className="grid gap-x-8 gap-y-2 text-sm text-muted sm:grid-cols-2">
-          <li>
-            <span className="text-accent">›</span> Usa o plano gratuito do modelo: há um limite diário de perguntas
-            por pessoa.
-          </li>
-          <li>
-            <span className="text-accent">›</span> As cotações são de fim de dia, não em tempo real.
-          </li>
-          <li>
-            <span className="text-accent">›</span> O 4º trimestre aparece como “calculado”: ano (DFP) menos 9 meses
-            (ITR).
-          </li>
-          <li>
-            <span className="text-accent">›</span> É ferramenta de pesquisa, não recomendação de investimento.
-          </li>
+          {t.limits.map((limit) => (
+            <li key={limit}>
+              <span className="text-accent">›</span> {limit}
+            </li>
+          ))}
         </ul>
       </section>
     </div>

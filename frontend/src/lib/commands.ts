@@ -1,16 +1,18 @@
+import { pick } from "../i18n";
+import { ask } from "../i18n/ask";
 import { COMPANIES, type Company } from "./companies";
 import type { Draft } from "./draft";
 
 /** What a command needs to know to fill in a question. */
 export interface CommandContext {
   draft: Draft;
-  quarter: string; // the latest quarter with statements, e.g. "3T26"
+  quarter: string; // the latest quarter with statements, e.g. "3T26" or "3Q26"
 }
 
-export type CommandGroup = "Modo" | "Empresa" | "Perguntas prontas";
+export type CommandGroup = "mode" | "company" | "templates";
 
 export interface Command {
-  name: string; // typed after the slash
+  name: string; // typed after the slash, in the interface language
   group: CommandGroup;
   /** One line in the menu; for templates, the question it will write. */
   describe: (ctx: CommandContext) => string;
@@ -20,8 +22,6 @@ export interface Command {
 
 // Templates need a company: the one picked, or Petrobras (shown in the menu before choosing).
 const target = (ctx: CommandContext): Company => ctx.draft.company ?? COMPANIES[0];
-const of = (c: Company) => `${c.of} ${c.name}`;
-const year = (quarter: string) => `20${quarter.slice(-2)}`;
 
 function template(
   name: string,
@@ -30,49 +30,48 @@ function template(
 ): Command {
   return {
     name,
-    group: "Perguntas prontas",
+    group: "templates",
     describe: (ctx) => question(target(ctx), ctx),
     apply: (ctx) => ({ ...ctx.draft, mode, company: target(ctx), question: question(target(ctx), ctx) }),
   };
 }
 
-export const COMMANDS: Command[] = [
-  {
-    name: "perguntar",
-    group: "Modo",
-    describe: () => "Modo Perguntar: documentos e números da CVM",
-    apply: ({ draft }) => ({ ...draft, mode: "ask", question: "" }),
-  },
-  {
-    name: "agente",
-    group: "Modo",
-    describe: () => "Modo Agente: cotação, múltiplos, contas e comparações",
-    apply: ({ draft }) => ({ ...draft, mode: "agent", question: "" }),
-  },
-  ...COMPANIES.map(
-    (c): Command => ({
-      name: c.ticker.toLowerCase(),
-      group: "Empresa",
-      describe: () => `${c.name}: sugestões e perguntas prontas sobre ela`,
-      apply: ({ draft }) => ({ ...draft, company: c, question: "" }),
-    }),
-  ),
-  template("lucro", "ask", (c, { quarter }) => `Qual foi o lucro líquido ${of(c)} no ${quarter}?`),
-  template("receita", "ask", (c, { quarter }) =>
-    c.ticker === "ITUB4"
-      ? `Como evoluiu a carteira de crédito ${of(c)} no ${quarter}?`
-      : `Qual foi a receita líquida ${of(c)} no ${quarter}?`,
-  ),
-  template("fatos", "ask", (c, { quarter }) => `${c.name} divulgou algum fato relevante em ${year(quarter)}?`),
-  template("margem", "agent", (c, { quarter }) => `Qual foi a margem líquida ${of(c)} no ${quarter}?`),
-  template("pl", "agent", (c) => `Qual o P/L ${of(c)}?`),
-  template("dy", "agent", (c) => `Qual o dividend yield ${of(c)}?`),
-  template("comparar", "agent", (c) => {
+/** The commands in the interface language (names too: /lucro in Portuguese, /profit in English). */
+export function commands(): Command[] {
+  const t = pick(ask).commands;
+  return [
+    {
+      name: t.ask.name,
+      group: "mode",
+      describe: () => t.ask.describe,
+      apply: ({ draft }) => ({ ...draft, mode: "ask", question: "" }),
+    },
+    {
+      name: t.agent.name,
+      group: "mode",
+      describe: () => t.agent.describe,
+      apply: ({ draft }) => ({ ...draft, mode: "agent", question: "" }),
+    },
+    ...COMPANIES.map(
+      (c): Command => ({
+        name: c.ticker.toLowerCase(),
+        group: "company",
+        describe: () => t.company(c.name),
+        apply: ({ draft }) => ({ ...draft, company: c, question: "" }),
+      }),
+    ),
+    template(t.profit.name, "ask", (c, { quarter }) => t.profit.question(c, quarter)),
+    template(t.revenue.name, "ask", (c, { quarter }) => t.revenue.question(c, quarter)),
+    template(t.facts.name, "ask", (c, { quarter }) => t.facts.question(c, quarter)),
+    template(t.margin.name, "agent", (c, { quarter }) => t.margin.question(c, quarter)),
+    template(t.pe.name, "agent", (c) => t.pe.question(c)),
+    template(t.dy.name, "agent", (c) => t.dy.question(c)),
     // Against Vale; Vale itself is compared with Petrobras.
-    const other = c.ticker === "VALE3" ? COMPANIES[0] : COMPANIES[1];
-    return `O P/L ${of(c)} está acima ou abaixo do ${of(other)}?`;
-  }),
-];
+    template(t.compare.name, "agent", (c) =>
+      t.compare.question(c, c.ticker === "VALE3" ? COMPANIES[0] : COMPANIES[1]),
+    ),
+  ];
+}
 
 /**
  * The text after the slash, when the field holds a command being typed: it starts
@@ -85,8 +84,9 @@ export function commandQuery(text: string): string | null {
 
 /** Commands for what was typed: names that start with it first, then names that contain it. */
 export function matchCommands(query: string): Command[] {
-  const starts = COMMANDS.filter((c) => c.name.startsWith(query));
-  const contains = COMMANDS.filter((c) => !c.name.startsWith(query) && c.name.includes(query));
+  const all = commands();
+  const starts = all.filter((c) => c.name.startsWith(query));
+  const contains = all.filter((c) => !c.name.startsWith(query) && c.name.includes(query));
   return [...starts, ...contains];
 }
 

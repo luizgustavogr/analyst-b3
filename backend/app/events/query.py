@@ -91,6 +91,7 @@ def describe(er: EventReactions, code: str | None, events: MacroEvents) -> Event
         "id": e.id,
         "kind": e.kind.value,
         "title": e.title,
+        "size": e.size,  # lets the interface rewrite the title in English
         "day": e.day,
         "effective_on": e.effective_on,
         "asset": code,

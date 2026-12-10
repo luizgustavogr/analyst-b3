@@ -7,6 +7,8 @@ import { ErrorMessage } from "../components/ErrorMessage";
 import { NicknameField } from "../components/forum";
 import { Bone } from "../components/Skeleton";
 import { readAdminToken } from "../lib/adminToken";
+import { pick } from "../i18n";
+import { forumTexts } from "../i18n/forum";
 import { ago, formatDateTime } from "../lib/format";
 import { useNicknameState } from "../lib/nickname";
 
@@ -27,17 +29,18 @@ function ReportButton({ kind, id }: { kind: "topics" | "replies"; id: number }) 
       if (r.hidden) void queryClient.invalidateQueries({ queryKey: ["forum"] });
     },
   });
-  if (report.isSuccess) return <span className="label">denúncia enviada</span>;
+  const x = pick(forumTexts);
+  if (report.isSuccess) return <span className="label">{x.reported}</span>;
   return (
     <button
       type="button"
       className="label transition-colors duration-150 hover:text-danger"
       disabled={report.isPending}
       onClick={() => {
-        if (window.confirm("Denunciar esta publicação para a moderação?")) report.mutate();
+        if (window.confirm(x.reportConfirm)) report.mutate();
       }}
     >
-      denunciar
+      {x.report}
     </button>
   );
 }
@@ -62,9 +65,10 @@ function Reply({
   refresh: () => void;
 }) {
   const solution = topic.solution_reply_id === r.id;
+  const x = pick(forumTexts);
   if (r.hidden && !admin) {
     return (
-      <li className="border-l-2 border-l-line px-4 py-3 text-sm text-faint italic">Resposta removida pela moderação.</li>
+      <li className="border-l-2 border-l-line px-4 py-3 text-sm text-faint italic">{x.removed}</li>
     );
   }
   return (
@@ -76,9 +80,9 @@ function Reply({
     >
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium text-ink">{r.nickname}</span>
-        {r.is_staff && <span className="label border border-accent/50 bg-accent-soft px-1.5 text-accent">Equipe</span>}
-        {solution && <span className="label text-pos">✓ solução</span>}
-        {r.hidden && <span className="label text-danger">oculta</span>}
+        {r.is_staff && <span className="label border border-accent/50 bg-accent-soft px-1.5 text-accent">{x.team}</span>}
+        {solution && <span className="label text-pos">{x.solution}</span>}
+        {r.hidden && <span className="label text-danger">{x.hiddenReply}</span>}
         <span className="text-xs text-faint" title={formatDateTime(r.created_at)}>
           {ago(r.created_at)}
         </span>
@@ -86,11 +90,11 @@ function Reply({
           {admin && (
             <>
               <AdminButton
-                label={solution ? "desmarcar solução" : "marcar solução"}
+                label={solution ? x.unmark : x.mark}
                 onClick={() => void forum.markSolution(topic.id, solution ? null : r.id).then(refresh)}
               />
               <AdminButton
-                label={r.hidden ? "restaurar" : "ocultar"}
+                label={r.hidden ? x.restore : x.hide}
                 onClick={() => void forum.moderate("replies", r.id, !r.hidden).then(refresh)}
               />
             </>
@@ -114,6 +118,7 @@ function ReplyForm({ topicId, admin, onPosted }: { topicId: number; admin: boole
     },
   });
   const valid = body.trim().length >= 2 && nickname.trim().length >= 2;
+  const x = pick(forumTexts);
   return (
     <form
       className="card"
@@ -123,30 +128,30 @@ function ReplyForm({ topicId, admin, onPosted }: { topicId: number; admin: boole
       }}
     >
       <div className="card-head">
-        <span className="label text-ink">Responder</span>
-        {admin && <span className="label text-accent">você responde como Equipe</span>}
+        <span className="label text-ink">{x.reply}</span>
+        {admin && <span className="label text-accent">{x.asTeam}</span>}
       </div>
       <div className="space-y-3 p-4">
         <label className="block">
-          <span className="sr-only">Sua resposta</span>
+          <span className="sr-only">{x.yourReply}</span>
           <textarea
             className="block w-full resize-y border border-line-strong bg-panel px-3 py-2 text-ink transition-colors duration-150 placeholder:text-faint focus:border-accent focus:outline-none"
             rows={4}
             maxLength={4000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="Escreva sua resposta (texto simples)."
+            placeholder={x.replyPlaceholder}
           />
         </label>
         <div className="grid items-end gap-3 sm:grid-cols-[16rem_1fr]">
           <NicknameField value={nickname} onChange={setNickname} />
           <div className="flex justify-end">
             <button type="submit" disabled={!valid || send.isPending} className="btn btn-primary">
-              {send.isPending ? "Enviando…" : "Responder"}
+              {send.isPending ? x.sending : x.reply}
             </button>
           </div>
         </div>
-        {send.isError && <ErrorMessage error={send.error} limitOf="publicações" />}
+        {send.isError && <ErrorMessage error={send.error} limitOf={x.posts} />}
       </div>
     </form>
   );
@@ -162,10 +167,11 @@ export function ForumTopicPage() {
     enabled: Number.isInteger(id),
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["forum"] });
+  const x = pick(forumTexts);
 
   const back = (
     <Link to="/forum" className="label link inline-block hover:text-ink">
-      ← Fórum de dúvidas
+      {x.back}
     </Link>
   );
 
@@ -197,14 +203,14 @@ export function ForumTopicPage() {
       <article className="card border-t-2 border-t-accent">
         <div className="card-head">
           <span className="flex items-center gap-2.5">
-            <span className="num border border-line-strong px-1.5 py-px text-[0.7rem] text-muted">{t.ticker ?? "GERAL"}</span>
-            {t.solved && <span className="label text-pos">✓ resolvido</span>}
-            {t.hidden && <span className="label text-danger">oculto</span>}
+            <span className="num border border-line-strong px-1.5 py-px text-[0.7rem] text-muted">{t.ticker ?? x.generalTag}</span>
+            {t.solved && <span className="label text-pos">{x.solved}</span>}
+            {t.hidden && <span className="label text-danger">{x.hidden}</span>}
           </span>
           <span className="flex gap-3">
             {admin ? (
               <AdminButton
-                label={t.hidden ? "restaurar tópico" : "ocultar tópico"}
+                label={t.hidden ? x.restoreTopic : x.hideTopic}
                 onClick={() => void forum.moderate("topics", t.id, !t.hidden).then(refresh)}
               />
             ) : (
@@ -215,7 +221,7 @@ export function ForumTopicPage() {
         <div className="p-6">
           <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{t.title}</h1>
           <p className="mt-1 mb-4 text-xs text-faint">
-            por <span className="text-muted">{t.nickname}</span> ·{" "}
+            {x.by} <span className="text-muted">{t.nickname}</span> ·{" "}
             <span title={formatDateTime(t.created_at)}>{ago(t.created_at)}</span>
           </p>
           <PostText text={t.body} />
@@ -224,7 +230,7 @@ export function ForumTopicPage() {
 
       <section>
         <h2 className="label mb-3 flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
-          {t.replies.length} {t.replies.length === 1 ? "resposta" : "respostas"}
+          {t.replies.length} {x.replies(t.replies.length)}
         </h2>
         {t.replies.length > 0 ? (
           <ul className="card divide-y divide-line">
@@ -233,7 +239,7 @@ export function ForumTopicPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">Ninguém respondeu ainda.</p>
+          <p className="text-sm text-muted">{x.noReplies}</p>
         )}
       </section>
 

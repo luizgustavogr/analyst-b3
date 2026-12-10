@@ -7,19 +7,23 @@ import { ErrorMessage } from "../components/ErrorMessage";
 import { ImpactChart } from "../components/ImpactChart";
 import { Bone } from "../components/Skeleton";
 import { COMPANIES } from "../lib/companies";
-import { formatDate } from "../lib/format";
-import { FLAG_LABELS, pct, signed } from "../lib/impact";
+import { locale, pick } from "../i18n";
+import { impact as texts } from "../i18n/impact";
+import { docTypeLabel, formatDate } from "../lib/format";
+import { flagLabels, pct, signed } from "../lib/impact";
 
 function Significance({ significant }: { significant: boolean }) {
+  const t = pick(texts);
   return significant ? (
-    <span className="label shrink-0 border border-accent/50 bg-accent-soft px-1.5 py-px text-accent">significativo</span>
+    <span className="label shrink-0 border border-accent/50 bg-accent-soft px-1.5 py-px text-accent">{t.significant}</span>
   ) : (
-    <span className="label shrink-0 border border-line px-1.5 py-px">dentro do normal</span>
+    <span className="label shrink-0 border border-line px-1.5 py-px">{t.normal}</span>
   );
 }
 
 function EventRow({ e, active, onSelect }: { e: ImpactEvent; active: boolean; onSelect: () => void }) {
   const s = e.study;
+  const t = pick(texts);
   return (
     <li>
       <button
@@ -32,8 +36,8 @@ function EventRow({ e, active, onSelect }: { e: ImpactEvent; active: boolean; on
       >
         <span className="min-w-0">
           <span className="num text-xs text-faint">{formatDate(e.delivered_on)}</span>
-          <span className="block truncate text-sm text-ink">{e.documents.map((d) => d.title || d.doc_type).join(" · ")}</span>
-          <span className="block truncate text-xs text-muted">{[...new Set(e.documents.map((d) => d.doc_type))].join(" · ")}</span>
+          <span className="block truncate text-sm text-ink">{e.documents.map((d) => d.title || docTypeLabel(d.doc_type)).join(" · ")}</span>
+          <span className="block truncate text-xs text-muted">{[...new Set(e.documents.map((d) => docTypeLabel(d.doc_type)))].join(" · ")}</span>
         </span>
         {s ? (
           <span className="text-right">
@@ -41,7 +45,7 @@ function EventRow({ e, active, onSelect }: { e: ImpactEvent; active: boolean; on
             <span className="num block text-xs text-faint">z {signed(s.z)}</span>
           </span>
         ) : (
-          <span className="label text-right">sem histórico</span>
+          <span className="label text-right">{t.noHistory}</span>
         )}
       </button>
     </li>
@@ -60,11 +64,12 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
   const s = e.study;
   const [first, last] = impact.method.event_window;
+  const t = pick(texts);
   return (
     <section className="card enter" aria-live="polite">
       <div className="card-head flex-wrap">
         <span className="label text-ink">
-          {impact.ticker} · entregue à CVM em <span className="num">{formatDate(e.delivered_on)}</span>
+          {impact.ticker} · {t.filedOn} <span className="num">{formatDate(e.delivered_on)}</span>
         </span>
         {s && <Significance significant={s.significant} />}
       </div>
@@ -72,9 +77,9 @@ function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
         <ul className="space-y-1.5 text-sm">
           {e.documents.map((d) => (
             <li key={d.id}>
-              <span className="text-muted">{d.doc_type}:</span>{" "}
+              <span className="text-muted">{docTypeLabel(d.doc_type)}:</span>{" "}
               <a className="link text-ink" href={pdfUrl(d.id, "1")} target="_blank" rel="noreferrer">
-                {d.title || d.doc_type}
+                {d.title || docTypeLabel(d.doc_type)}
               </a>
             </li>
           ))}
@@ -86,11 +91,11 @@ function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
               <Stat
                 label={`CAR [${first}, +${last}]`}
                 value={pct(s.car)}
-                hint="Retorno anormal acumulado: quanto a ação andou além do que o mercado explicaria, somado na janela"
+                hint={t.car}
               />
-              <Stat label="Teste z" value={signed(s.z)} hint={`|z| ≥ ${impact.method.significance_z} é significativo`} />
-              <Stat label={`Beta vs ${impact.benchmark}`} value={s.beta.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} />
-              <Stat label="Dia 0" value={formatDate(s.day_zero)} hint="1º pregão a partir da entrega à CVM" />
+              <Stat label={t.zTest} value={signed(s.z)} hint={t.zHint(impact.method.significance_z)} />
+              <Stat label={t.beta(impact.benchmark)} value={s.beta.toLocaleString(locale(), { maximumFractionDigits: 2 })} />
+              <Stat label={t.dayZero} value={formatDate(s.day_zero)} hint={t.dayZeroHint} />
             </dl>
 
             {s.flags.length > 0 && (
@@ -101,7 +106,7 @@ function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
                       ▲
                     </span>
                     <span>
-                      <span className="font-medium">Atenção:</span> {FLAG_LABELS[f].long}
+                      <span className="font-medium">{t.warning}</span> {flagLabels()[f].long}
                     </span>
                   </li>
                 ))}
@@ -112,7 +117,7 @@ function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
           </>
         ) : (
           <p className="text-sm text-muted">
-            Não há pregões suficientes antes deste evento para estimar o comportamento normal da ação.
+            {t.notEnough}
           </p>
         )}
       </div>
@@ -122,28 +127,26 @@ function EventDetail({ e, impact }: { e: ImpactEvent; impact: CompanyImpact }) {
 
 function Method({ impact }: { impact: CompanyImpact }) {
   const m = impact.method;
+  const t = pick(texts);
   return (
     <details className="card">
       <summary className="card-head cursor-pointer">
-        <span className="label text-ink">Como calculamos</span>
-        <span className="label">estudo de evento · modelo de mercado</span>
+        <span className="label text-ink">{t.method}</span>
+        <span className="label">{t.methodTag}</span>
       </summary>
       <div className="space-y-2 p-4 text-sm text-muted">
-        <p>
-          Para cada fato relevante ou divulgação de resultado, o <b className="text-ink">dia 0</b> é o primeiro pregão a partir da
-          entrega à CVM. Em {m.estimation_sessions} pregões anteriores (parando {m.estimation_gap} antes do evento) estimamos como a
-          ação costuma andar junto com o {impact.benchmark}, ETF do Ibovespa: o <b className="text-ink">modelo de mercado</b>.
-        </p>
-        <p>
-          O <b className="text-ink">retorno anormal</b> de cada dia é o retorno da ação, com dividendos e JCP somados, menos o esperado
-          pelo modelo. O <b className="text-ink">CAR</b> soma os pregões [{m.event_window[0]}, +{m.event_window[1]}]: a véspera pega
-          vazamentos e o dia seguinte pega documentos entregues depois do fechamento. Com |z| ≥ {m.significance_z} a reação é maior
-          do que a ação costuma variar sozinha (cerca de 5% de chance de ser acaso).
-        </p>
-        <p>
-          É associação estatística, não prova de causa: outra notícia no mesmo dia também mexe no preço. Preços oficiais do COTAHIST
-          da B3{impact.payouts_adjusted ? "; proventos do dados-b3" : ""}.
-        </p>
+        {t
+          .methodBody({
+            estimation: m.estimation_sessions,
+            gap: m.estimation_gap,
+            benchmark: impact.benchmark,
+            window: m.event_window,
+            z: m.significance_z,
+            payouts: impact.payouts_adjusted,
+          })
+          .map((paragraph, i) => (
+            <p key={i}>{paragraph}</p>
+          ))}
       </div>
     </details>
   );
@@ -158,10 +161,11 @@ export function ImpactPage() {
   const chosen = params.get("evento");
   const selected = events.find((e) => e.delivered_on === chosen) ?? studied[0] ?? events[0];
   const significant = studied.filter((e) => e.study!.significant).length;
+  const t = pick(texts);
 
   const detail = useRef<HTMLDivElement>(null);
   const select = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true });
-  const pick = (deliveredOn: string) => {
+  const open = (deliveredOn: string) => {
     select({ empresa: ticker, evento: deliveredOn });
     // One column (below lg): the detail sits under the list, out of sight.
     if (window.matchMedia && !window.matchMedia("(min-width: 64rem)").matches) {
@@ -173,16 +177,15 @@ export function ImpactPage() {
     <div className="space-y-8">
       <div>
         <p className="label flex items-center gap-2">
-          <span className="text-accent">●</span> Reação do preço · estudo de evento
+          <span className="text-accent">●</span> {t.eyebrow}
         </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">Impacto dos fatos relevantes</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">{t.title}</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted">
-          Quanto a ação subiu ou caiu além do que o mercado explicaria, em volta de cada fato relevante e divulgação de resultado
-          enviados à CVM.
+          {t.lead}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Empresa">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.company}>
         {COMPANIES.map((c) => {
           const active = c.ticker === ticker;
           return (
@@ -212,10 +215,10 @@ export function ImpactPage() {
         <>
           <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
             {[
-              ["Eventos medidos", String(studied.length)],
-              ["Significativos", String(significant)],
-              ["Preços até", impact.data.prices_through ? formatDate(impact.data.prices_through) : "—"],
-              ["Proventos", impact.data.payouts_adjusted ? "descontados" : "não descontados"],
+              [t.measured, String(studied.length)],
+              [t.significantCount, String(significant)],
+              [t.pricesThrough, impact.data.prices_through ? formatDate(impact.data.prices_through) : "—"],
+              [t.payouts, impact.data.payouts_adjusted ? t.adjusted : t.notAdjusted],
             ].map(([label, value]) => (
               <div key={label} className="bg-panel px-4 py-3">
                 <dt className="label">{label}</dt>
@@ -226,15 +229,15 @@ export function ImpactPage() {
 
           {events.length === 0 ? (
             <div className="card px-4 py-10 text-center">
-              <p className="text-ink">Nenhum fato relevante ou resultado com data de entrega ainda.</p>
-              <p className="mt-1 text-sm text-muted">Eles aparecem depois da próxima coleta da CVM.</p>
+              <p className="text-ink">{t.none}</p>
+              <p className="mt-1 text-sm text-muted">{t.noneHint}</p>
             </div>
           ) : (
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <section className="card">
                 <div className="card-head">
-                  <span className="label text-ink">Eventos</span>
-                  <span className="label">mais recentes primeiro</span>
+                  <span className="label text-ink">{t.events}</span>
+                  <span className="label">{t.newestFirst}</span>
                 </div>
                 <ul className="max-h-[36rem] divide-y divide-line overflow-y-auto">
                   {events.map((e) => (
@@ -242,7 +245,7 @@ export function ImpactPage() {
                       key={e.delivered_on}
                       e={e}
                       active={e === selected}
-                      onSelect={() => pick(e.delivered_on)}
+                      onSelect={() => open(e.delivered_on)}
                     />
                   ))}
                 </ul>

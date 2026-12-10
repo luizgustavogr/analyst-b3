@@ -1,21 +1,21 @@
 import { expect, test } from "@playwright/test";
 
 const TABS = [
-  { name: "Perguntas", path: "/perguntas" },
-  { name: "Fórum", path: "/forum", heading: "Fórum de dúvidas" },
-  { name: "Impacto", path: "/impacto", heading: "Impacto dos fatos relevantes" },
-  { name: "Rede", path: "/rede", heading: "Rede do mercado" },
-  { name: "Operação", path: "/operacao", heading: "Operação" },
+  { name: "Ask", path: "/perguntas" },
+  { name: "Forum", path: "/forum", heading: "Q&A forum" },
+  { name: "Impact", path: "/impacto", heading: "Impact of material facts" },
+  { name: "Network", path: "/rede", heading: "Market network" },
+  { name: "Operations", path: "/operacao", heading: "Operations" },
 ];
 
 test("the home page teaches every tab and each card leads to it", async ({ page }) => {
   await page.goto("/");
-  const guide = page.getByRole("region", { name: "Como usar a plataforma?" });
-  await expect(guide.getByRole("link")).toHaveText(["Início", "Perguntas", "Fórum", "Impacto", "Rede", "Operação"]);
+  const guide = page.getByRole("region", { name: "How to use the platform" });
+  await expect(guide.getByRole("link")).toHaveText(["Home", "Ask", "Forum", "Impact", "Network", "Operations"]);
 
-  await guide.getByRole("link", { name: "Rede" }).click();
+  await guide.getByRole("link", { name: "Network" }).click();
   await expect(page).toHaveURL(/\/rede$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Rede do mercado" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Market network" })).toBeVisible();
 });
 
 test("the header reaches every tab, which loads without errors", async ({ page }) => {
@@ -38,5 +38,20 @@ test("the tabs show only their names, no key hints", async ({ page }) => {
   // On a phone Início is hidden (the logo leads home), so check names, not the count.
   const names = await page.getByRole("navigation").getByRole("link").allTextContents();
   expect(names.length).toBeGreaterThanOrEqual(5);
-  for (const name of names) expect(name).toMatch(/^(Início|Perguntas|Fórum|Impacto|Rede|Operação)$/);
+  for (const name of names) expect(name).toMatch(/^(Home|Ask|Forum|Impact|Network|Operations)$/);
+});
+
+test("English by default; the button beside the theme switches to Portuguese and is remembered", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "Mudar para português" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("link", { name: "Perguntas", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Como funciona" })).toBeVisible();
+
+  await page.reload();
+  await expect(nav.getByRole("link", { name: "Operação", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(nav.getByRole("link", { name: "Operations", exact: true })).toBeVisible();
 });

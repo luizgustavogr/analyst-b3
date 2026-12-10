@@ -1,6 +1,6 @@
 import { errorText } from "../lib/errors";
 
-/** limitOf: what a 429 ran out of ("perguntas" by default; the forum says "publicações"). */
+/** limitOf: what a 429 ran out of (questions by default; the forum passes its word for posts). */
 export function ErrorMessage({ error, limitOf }: { error: unknown; limitOf?: string }) {
   return (
     <div

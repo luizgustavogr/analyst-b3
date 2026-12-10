@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.language import DEFAULT_LANGUAGE, Language
 from app.core.logging import get_logger
 from app.llm import quota
 from app.llm.provider import get_provider
@@ -72,10 +73,10 @@ class AskResult(BaseModel):
     elapsed_ms: int
 
 
-def _interpretation(scope: QuestionScope) -> Interpretation:
+def _interpretation(scope: QuestionScope, language: Language) -> Interpretation:
     return Interpretation(
         ticker=scope.ticker,
-        period=scope.period.label if scope.period else None,
+        period=scope.period.label_in(language) if scope.period else None,
         metrics=list(scope.metrics),
         tickers=list(scope.tickers),
     )
@@ -107,7 +108,13 @@ def _fact_citation(fact: Fact) -> FactCitation:
     )
 
 
-def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResult:
+def answer_question(
+    db: Session,
+    question: str,
+    purpose: str = "ask",
+    language: Language = DEFAULT_LANGUAGE,
+) -> AskResult:
+    """The answer, its figures and labels in `language`; the filings stay in Portuguese."""
     started = time.monotonic()
     settings = get_settings()
     scope = interpret(question)
@@ -115,7 +122,7 @@ def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResu
         db=db, scope=scope, top_k=settings.rag_top_k, candidates=settings.rag_candidates
     )
     passages = {f"P{i}": doc for i, doc in enumerate(retriever.invoke(question), start=1)}
-    facts = find_facts(db, scope)
+    facts = find_facts(db, scope, language)
 
     def elapsed() -> int:
         return int((time.monotonic() - started) * 1000)
@@ -124,12 +131,12 @@ def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResu
         # Nothing to ground an answer on: don't spend a Gemini call to hear "not found".
         return AskResult(
             question=question,
-            answer=NOT_FOUND,
+            answer=NOT_FOUND[language],
             found=False,
             grounded=False,
             facts=[],
             passages=[],
-            interpretation=_interpretation(scope),
+            interpretation=_interpretation(scope, language),
             model=None,
             elapsed_ms=elapsed(),
         )
@@ -137,7 +144,7 @@ def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResu
     provider = get_provider()
     call_id = quota.reserve(db, provider.model_name, purpose)  # may raise QuotaExceeded
     try:
-        out = build_chain(provider).invoke(format_inputs(question, facts, passages))
+        out = build_chain(provider, language).invoke(format_inputs(question, facts, passages))
     except Exception as exc:
         quota.finish(db, call_id, "error")
         raise LLMFailed(f"LLM call failed: {exc!r}") from exc
@@ -174,7 +181,7 @@ def answer_question(db: Session, question: str, purpose: str = "ask") -> AskResu
         grounded=grounded,
         facts=[_fact_citation(f) for f in cited_facts],
         passages=[_passage_citation(pid, passages[pid].metadata) for pid in cited_passages],
-        interpretation=_interpretation(scope),
+        interpretation=_interpretation(scope, language),
         model=provider.model_name,
         input_tokens=usage.get("input_tokens"),
         output_tokens=usage.get("output_tokens"),
