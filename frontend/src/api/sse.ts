@@ -1,3 +1,4 @@
+import { getLang } from "../i18n";
 import { API, ApiError, apiError } from "./client";
 import type { AgentEvent } from "./types";
 
@@ -43,7 +44,7 @@ export async function streamAgent(
   const response = await fetch(`${API}/agent/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, language: getLang() }),
     signal,
   });
   // Refusals before the stream starts (e.g. the per-client limit) are plain HTTP errors.

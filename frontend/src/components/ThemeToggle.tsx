@@ -1,13 +1,10 @@
 import { useState } from "react";
+import { pick } from "../i18n";
+import { layout } from "../i18n/layout";
 
 type Theme = "system" | "light" | "dark";
 const KEY = "analista-b3-theme";
 const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-const LABEL: Record<Theme, string> = {
-  system: "Tema do sistema",
-  light: "Tema claro",
-  dark: "Tema escuro",
-};
 const ICON: Record<Theme, string> = {
   // A screen for "follow the system", a sun, a moon.
   system: "M3 5h18v11H3zM8 20h8M12 16v4",
@@ -27,6 +24,7 @@ function read(): Theme {
 /** Cycles system -> light -> dark. "System" removes the override (index.html applies it on load). */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(read);
+  const t = pick(layout).theme;
   const change = () => {
     const next = NEXT[theme];
     setTheme(next);
@@ -42,8 +40,8 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={change}
-      aria-label={`${LABEL[theme]}. Trocar para ${LABEL[NEXT[theme]].toLowerCase()}`}
-      title={LABEL[theme]}
+      aria-label={t.switchTo(t[theme], t[NEXT[theme]])}
+      title={t[theme]}
       className="grid size-8 place-items-center rounded-md text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
     >
       <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>

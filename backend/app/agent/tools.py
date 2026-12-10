@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.calculator import CalculatorError, calculate
 from app.core.config import get_settings
+from app.core.language import DEFAULT_LANGUAGE, Language
 from app.core.logging import get_logger
 from app.cvm.scope import COMPANIES
 from app.db.models import Metric
@@ -168,7 +169,8 @@ class CalcArgs(BaseModel):
 class AnswerArgs(BaseModel):
     encontrou: bool = Field(description="true só se as fontes respondem à pergunta")
     resposta: str = Field(
-        description="resposta final em português, com o id da fonte entre colchetes logo "
+        description="resposta final no idioma pedido nas regras, com o id da fonte entre "
+        "colchetes logo "
         'depois de cada número ou afirmação, ex.: "lucro de R$ 1,6 bilhão [F1]"'
     )
     ids: list[str] = Field(description='ids das fontes usadas, ex.: ["F1", "M1", "C1"]')
@@ -177,7 +179,9 @@ class AnswerArgs(BaseModel):
 RESPONDER = "responder"
 
 
-def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
+def build_tools(
+    db: Session, registry: SourceRegistry, language: Language = DEFAULT_LANGUAGE
+) -> list[StructuredTool]:
     """`db` is only used here, before the graph runs. Each tool call opens its own
     session: LangGraph runs parallel tool calls in threads, and a SQLAlchemy session
     must never be shared between threads."""
@@ -240,7 +244,7 @@ def build_tools(db: Session, registry: SourceRegistry) -> list[StructuredTool]:
             metrics=tuple(metricas),
         )
         with SessionLocal() as session:
-            facts = find_facts(session, scope)
+            facts = find_facts(session, scope, language)
         if not facts:
             return "Nenhum dado da CVM para essa empresa, métrica e período."
         lines = []

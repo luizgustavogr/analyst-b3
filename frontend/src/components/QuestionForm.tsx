@@ -3,28 +3,14 @@ import type { CompanySummary } from "../api/types";
 import { type Command, SLASH_MENU_ID, commandQuery, matchCommands, optionId } from "../lib/commands";
 import { type Draft, EMPTY_DRAFT } from "../lib/draft";
 import { COMPANIES, type Company, examplesFor } from "../lib/companies";
+import { locale, pick } from "../i18n";
+import { ask } from "../i18n/ask";
 import { formatDate, quarter } from "../lib/format";
 import { SlashMenu } from "./SlashMenu";
 
 export type Mode = "ask" | "agent";
 
-const MODES = [
-  { value: "ask", label: "Perguntar", hint: "Documentos e números da CVM · 1 chamada ao LLM" },
-  { value: "agent", label: "Agente", hint: "Cotação, múltiplos, contas e comparações · 2 a 4 chamadas" },
-] as const;
-
-const EXAMPLES: Record<Mode, string[]> = {
-  ask: [
-    "Qual foi o lucro líquido da Petrobras no 4T25?",
-    "Como evoluiu a carteira de crédito do Itaú no 2T26?",
-    "A Vale anunciou recompra de ações em 2026?",
-  ],
-  agent: [
-    "Qual o P/L da Petrobras?",
-    "Qual foi a margem líquida da WEG no 3T26?",
-    "O P/L da Petrobras está acima ou abaixo do da Vale?",
-  ],
-};
+const MODE_ORDER = ["ask", "agent"] as const;
 
 /** One tile of the home board: ticker, name and what there is to ask about. */
 function CompanyTile({
@@ -38,6 +24,7 @@ function CompanyTile({
   active: boolean;
   onToggle: () => void;
 }) {
+  const t = pick(ask).form;
   return (
     <button
       type="button"
@@ -54,11 +41,11 @@ function CompanyTile({
       </span>
       <span className="grid grid-cols-2 gap-2 border-t border-line pt-2.5">
         <span>
-          <span className="label block">Docs</span>
-          <span className="num text-sm text-ink">{stats ? stats.documents.toLocaleString("pt-BR") : "–"}</span>
+          <span className="label block">{t.docs}</span>
+          <span className="num text-sm text-ink">{stats ? stats.documents.toLocaleString(locale()) : "–"}</span>
         </span>
-        <span title={stats?.latest_filing ? `Último documento: ${formatDate(stats.latest_filing)}` : undefined}>
-          <span className="label block">Balanço</span>
+        <span title={stats?.latest_filing ? t.lastFiling(formatDate(stats.latest_filing)) : undefined}>
+          <span className="label block">{t.statement}</span>
           <span className="num text-sm text-ink">{stats?.latest_period ? quarter(stats.latest_period) : "–"}</span>
         </span>
       </span>
@@ -87,6 +74,8 @@ export function QuestionForm({
   /** Shown between the title and the company board (the "Como usar" panel). */
   guide?: ReactNode;
 }) {
+  const texts = pick(ask);
+  const t = texts.form;
   const [ownDraft, setOwnDraft] = useState<Draft>(EMPTY_DRAFT);
   const { question, mode, company } = outerDraft ?? ownDraft;
   const update = (change: Partial<Draft>) => {
@@ -102,13 +91,13 @@ export function QuestionForm({
   const submit = () => {
     if (valid && !busy) onSubmit(question.trim(), mode);
   };
-  const examples = company ? examplesFor(mode, company) : EXAMPLES[mode];
   const statsFor = (c: Company) => companies?.find((s) => s.tickers.includes(c.ticker));
   const toggle = (c: Company) => setCompany(company?.ticker === c.ticker ? null : c);
 
   // The "/" menu: open while the field holds "/word" (see commandQuery), until Esc.
   const latest = companies?.map((s) => s.latest_period).filter((p): p is string => !!p).sort().at(-1);
-  const ctx = { draft: outerDraft ?? ownDraft, quarter: latest ? quarter(latest) : "3T26" };
+  const ctx = { draft: outerDraft ?? ownDraft, quarter: latest ? quarter(latest) : quarter("2026-09-30") };
+  const examples = company ? examplesFor(mode, company, ctx.quarter) : texts.examples[mode];
   const query = commandQuery(question);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -132,7 +121,7 @@ export function QuestionForm({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const pick = (example: string) => {
+  const choose = (example: string) => {
     setQuestion(example);
     field.current?.focus();
   };
@@ -148,20 +137,20 @@ export function QuestionForm({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="label flex items-center gap-2">
-            <span className="text-accent">●</span> Terminal de perguntas · B3
+            <span className="text-accent">●</span> {t.eyebrow}
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">
-            Pergunte sobre Petrobras, Vale, Itaú, WEG e Ambev
+            {t.title}
           </h1>
           <p className="mt-1.5 text-sm text-muted">
-            Respostas com a fonte de cada número: documentos e demonstrações enviados à CVM.
+            {t.lead}
           </p>
         </div>
 
         {/* Segmented control: one indicator slides to the chosen mode. */}
         <div
           role="radiogroup"
-          aria-label="Modo"
+          aria-label={t.mode}
           className="relative grid grid-cols-2 border border-line bg-panel p-0.5 font-mono text-xs tracking-[0.06em] uppercase"
         >
           <span
@@ -169,7 +158,7 @@ export function QuestionForm({
             className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] bg-accent-soft shadow-[inset_0_-2px_0_var(--color-accent)] transition-transform duration-[240ms] ease-[var(--ease-ui)]"
             style={{ transform: mode === "agent" ? "translateX(100%)" : "none" }}
           />
-          {MODES.map((m) => (
+          {MODE_ORDER.map((value) => ({ value, ...texts.modes[value] })).map((m) => (
             <button
               key={m.value}
               type="button"
@@ -192,10 +181,10 @@ export function QuestionForm({
       {/* The board first: pick a company, then ask. */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="label">{compact ? "Empresas" : "Empresas cobertas · escolha uma para ver sugestões"}</span>
+          <span className="label">{compact ? t.companies : t.companiesFull}</span>
         </div>
         {compact ? (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sugestões por empresa">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t.byCompany}>
             {COMPANIES.map((c) => {
               const active = company?.ticker === c.ticker;
               return (
@@ -221,7 +210,7 @@ export function QuestionForm({
           <div
             className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
             role="group"
-            aria-label="Sugestões por empresa"
+            aria-label={t.byCompany}
           >
             {COMPANIES.map((c) => (
               <CompanyTile
@@ -241,13 +230,13 @@ export function QuestionForm({
       <div className="card transition-colors duration-150 focus-within:border-accent">
         <div className="card-head">
           <span className="label">
-            {mode === "ask" ? "Consulta" : "Agente"}
+            {mode === "ask" ? t.query : t.agent}
             <span className="text-line-strong"> // </span>
-            {MODES.find((m) => m.value === mode)?.hint}
+            {texts.modes[mode].hint}
           </span>
           <span className="label hidden sm:inline">
-            <kbd className="border border-line-strong px-1 text-muted">/</kbd> foca e abre comandos ·{" "}
-            <kbd className="border border-line-strong px-1 text-muted">↵</kbd> envia
+            <kbd className="border border-line-strong px-1 text-muted">/</kbd> {t.focus} ·{" "}
+            <kbd className="border border-line-strong px-1 text-muted">↵</kbd> {t.send}
           </span>
         </div>
         <div className="flex gap-3 px-4 pt-3.5">
@@ -255,7 +244,7 @@ export function QuestionForm({
             &gt;
           </span>
           <label className="sr-only" htmlFor="question">
-            Pergunta
+            {t.question}
           </label>
           <textarea
             id="question"
@@ -302,14 +291,14 @@ export function QuestionForm({
                 submit();
               }
             }}
-            placeholder="qual foi a receita da Ambev no 3T26?  ( / para comandos )"
+            placeholder={t.placeholder}
             className="block w-full resize-none bg-transparent font-mono text-[1rem] leading-relaxed text-ink caret-accent placeholder:text-faint focus:outline-none focus-visible:outline-none"
           />
         </div>
         <div className="flex items-center justify-between gap-3 px-4 pt-1 pb-3">
           <span className="num text-xs text-faint">{question.length}/500</span>
           <button type="submit" disabled={!valid || busy} className="btn btn-primary">
-            {busy ? "Pensando…" : "Enviar"}
+            {busy ? t.thinking : t.submit}
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
               <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="square" />
             </svg>
@@ -322,13 +311,13 @@ export function QuestionForm({
       </div>
 
       <div className="space-y-1.5">
-        <span className="label block">{company ? `Sugestões · ${company.name}` : "Sugestões"} · clique para usar</span>
+        <span className="label block">{company ? `${t.suggestions} · ${company.name}` : t.suggestions} · {t.clickToUse}</span>
         <div className="flex flex-col items-start gap-0.5">
           {examples.map((example) => (
             <button
               key={example}
               type="button"
-              onClick={() => pick(example)}
+              onClick={() => choose(example)}
               className="group flex items-baseline gap-2 px-1 py-1 text-left text-sm text-muted transition-colors duration-150 hover:text-ink"
             >
               <span aria-hidden className="num text-faint transition-colors duration-150 group-hover:text-accent">

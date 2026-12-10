@@ -3,6 +3,8 @@ import type { ImpactPathPoint } from "../api/types";
 import { formatDate } from "../lib/format";
 import { pct } from "../lib/impact";
 import { useWidth } from "../lib/useWidth";
+import { pick } from "../i18n";
+import { impact } from "../i18n/impact";
 
 // Plot geometry in CSS pixels. The width follows the container, so labels keep
 // their real size on a phone instead of shrinking with a scaled viewBox.
@@ -50,6 +52,7 @@ export function ImpactChart({ path, window }: { path: ImpactPathPoint[]; window:
 
   const shown = hover === null ? null : path[hover];
   const [wFirst, wLast] = window;
+  const t = pick(impact).chart;
 
   return (
     <figure className="space-y-3">
@@ -58,7 +61,7 @@ export function ImpactChart({ path, window }: { path: ImpactPathPoint[]; window:
           viewBox={`0 0 ${W} ${H}`}
           className="block h-auto w-full"
           role="img"
-          aria-label={`Retorno anormal diário de ${first} a +${last} pregões em torno do dia 0`}
+          aria-label={t.label(first, last)}
           onMouseLeave={() => setHover(null)}
         >
           {/* The CAR window, behind everything. */}
@@ -126,7 +129,7 @@ export function ImpactChart({ path, window }: { path: ImpactPathPoint[]; window:
                   height={PLOT_H}
                   fill="transparent"
                   tabIndex={0}
-                  aria-label={`Pregão ${p.offset}, ${formatDate(p.session)}: ${pct(p.abnormal_return)}`}
+                  aria-label={t.point(p.offset, formatDate(p.session), pct(p.abnormal_return))}
                   onMouseEnter={() => setHover(i)}
                   onFocus={() => setHover(i)}
                   onBlur={() => setHover(null)}
@@ -144,7 +147,7 @@ export function ImpactChart({ path, window }: { path: ImpactPathPoint[]; window:
             role="status"
           >
             <div className="label">
-              pregão {shown.offset > 0 ? `+${shown.offset}` : shown.offset} · {formatDate(shown.session)}
+              {t.session} {shown.offset > 0 ? `+${shown.offset}` : shown.offset} · {formatDate(shown.session)}
             </div>
             <div className="num mt-0.5 font-semibold text-ink">{pct(shown.abnormal_return)}</div>
           </div>
@@ -154,20 +157,20 @@ export function ImpactChart({ path, window }: { path: ImpactPathPoint[]; window:
       <figcaption className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="size-2.5 rounded-full" style={{ background: "var(--viz-up)" }} />
-          acima do esperado
+          {t.above}
         </span>
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="size-2.5 rounded-full" style={{ background: "var(--viz-down)" }} />
-          abaixo do esperado
+          {t.below}
         </span>
         <details className="ml-auto">
-          <summary className="link cursor-pointer text-muted">Ver em tabela</summary>
+          <summary className="link cursor-pointer text-muted">{t.table}</summary>
           <table className="num mt-2 w-full text-left">
             <thead>
               <tr className="label">
-                <th className="pr-4 font-normal">Pregão</th>
-                <th className="pr-4 font-normal">Data</th>
-                <th className="text-right font-normal">Retorno anormal</th>
+                <th className="pr-4 font-normal">{t.sessionHead}</th>
+                <th className="pr-4 font-normal">{t.date}</th>
+                <th className="text-right font-normal">{t.abnormal}</th>
               </tr>
             </thead>
             <tbody>

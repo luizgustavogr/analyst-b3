@@ -1,14 +1,8 @@
 import type { MarketNetwork, NetworkNode } from "../api/types";
+import { locale, pick } from "../i18n";
+import { common } from "../i18n/common";
 import { COMPANIES } from "./companies";
 
-/** Names for the codes that are not tickers, and the covered companies' names. */
-const NAMES: Record<string, string> = {
-  BOVA11: "Ibovespa",
-  BRENT: "Brent",
-  USDBRL: "Dólar",
-  IRONORE: "Minério de ferro",
-  ...Object.fromEntries(COMPANIES.map((c) => [c.ticker, c.name])),
-};
 
 /** The always-shown comparisons: the market, oil, the dollar and iron ore. */
 export const REFERENCES = ["BOVA11", "BRENT", "USDBRL", "IRONORE"] as const;
@@ -16,14 +10,13 @@ export const REFERENCES = ["BOVA11", "BRENT", "USDBRL", "IRONORE"] as const;
 /** Only the three largest communities get a hue (more can't be told apart, see index.css). */
 export const COLORED_COMMUNITIES = 3;
 
-const SHORT: Record<string, string> = { BOVA11: "IBOV", USDBRL: "DÓLAR", IRONORE: "MINÉRIO" };
-
 export function nodeLabel(code: string): string {
-  return SHORT[code] ?? code;
+  return pick(common).assetShort[code] ?? code;
 }
 
+/** Names for the codes that are not tickers, and the covered companies' names. */
 export function nodeName(code: string): string | undefined {
-  return NAMES[code];
+  return pick(common).assets[code] ?? COMPANIES.find((c) => c.ticker === code)?.name;
 }
 
 export function communityColor(community: number): string {
@@ -31,10 +24,10 @@ export function communityColor(community: number): string {
   return community === 0 ? "transparent" : "var(--faint)";
 }
 
-/** +0,46 (signed, Portuguese decimals). */
+/** +0,46 in Portuguese, +0.46 in English (signed). */
 export function rhoText(rho: number | null | undefined): string {
   if (rho === null || rho === undefined) return "—";
-  const s = Math.abs(rho).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = Math.abs(rho).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${rho < 0 ? "−" : "+"}${s}`;
 }
 

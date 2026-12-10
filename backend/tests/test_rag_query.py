@@ -124,3 +124,59 @@ def test_every_company_named_is_kept_for_comparisons(question, tickers):
 
     assert scope.tickers == tickers
     assert scope.ticker == (tickers[0] if len(tickers) == 1 else None)
+
+
+# English questions: the interface can be in English, the rules read both languages.
+
+
+@pytest.mark.parametrize(
+    "question, period",
+    [
+        ("What was Petrobras' net income in 3Q26?", Period("quarter", 2026, 3)),
+        ("Vale revenue in Q2 2026", Period("quarter", 2026, 2)),
+        ("Itaú results for the third quarter of 2025", Period("quarter", 2025, 3)),
+        ("WEG cash in the 1st quarter 2026", Period("quarter", 2026, 1)),
+        ("Ambev debt in June 2026", Period("quarter", 2026, 2)),
+        ("Petrobras profit in the last quarter", Period("latest")),
+        ("Vale's most recent results", Period("latest")),
+        ("Petrobras net income last year", Period("year", 2025)),
+        ("Did Vale announce a buyback in 2026?", Period("year", 2026)),
+    ],
+)
+def test_english_periods(question, period):
+    assert interpret(question, today=date(2026, 12, 9)).period == period
+
+
+@pytest.mark.parametrize(
+    "question, metrics",
+    [
+        ("Petrobras net income", ("lucro_liquido_controladores", "lucro_liquido")),
+        ("WEG gross profit", ("lucro_bruto",)),
+        ("Ambev net revenue", ("receita_liquida",)),
+        ("Vale net debt", ("divida_liquida", "divida_liquida_sem_arrendamentos")),
+        ("Itaú total assets and equity", ("ativo_total", "patrimonio_liquido")),
+    ],
+)
+def test_english_metrics(question, metrics):
+    assert interpret(question).metrics == metrics
+
+
+def test_english_companies():
+    assert interpret("What is Itaú's loan book?").ticker == "ITUB3"
+    assert interpret("Is Petrobras' P/E above Vale's?").tickers == ("PETR3", "VALE3")
+
+
+def test_english_number_formatting():
+    assert format_brl(Decimal("15563000000"), "en") == "R$15.56 billion"
+    assert format_brl(Decimal("-845300000"), "en") == "-R$845.30 million"
+    assert format_brl(Decimal("1234.5"), "en") == "R$1,234.50"
+
+
+def test_english_period_labels():
+    assert _period_label(date(2026, 7, 1), date(2026, 9, 30), 3, "en") == (
+        "3Q26 (Jul 1, 2026 to Sep 30, 2026)"
+    )
+    assert _period_label(None, date(2025, 12, 31), None, "en") == "position on Dec 31, 2025"
+    assert Period("quarter", 2026, 3).label_in("en") == "3Q26"
+    assert Period("latest").label_in("en") == "latest"
+    assert Period("quarter", 2026, 3).label == "3T26"

@@ -1,4 +1,6 @@
 import type { AgentEvent } from "../api/types";
+import { pick } from "../i18n";
+import { common } from "../i18n/common";
 import { describeArgs, toolLabel } from "./format";
 
 /** A streamed event and when it reached the browser (performance.now()). */
@@ -30,8 +32,9 @@ export function buildTimeline(
   steps: TimedStep[],
   finishedAt: number | null,
 ): TimelineItem[] {
+  const t = pick(common).timeline;
   const items: TimelineItem[] = [
-    { key: "read", icon: "read", label: "Lendo a pergunta", start: startedAt },
+    { key: "read", icon: "read", label: t.reading, start: startedAt },
   ];
   // Start of the model's current thinking turn, while no row is open for it yet.
   let thinkingSince: number | null = null;
@@ -42,7 +45,7 @@ export function buildTimeline(
       items.push({
         key: `think-${items.length}`,
         icon: "read",
-        label: "Analisando os resultados",
+        label: t.thinking,
         start: thinkingSince,
         end: at,
       });
@@ -74,13 +77,13 @@ export function buildTimeline(
       thinkingSince = null;
       const last = items.at(-1)!;
       if (last.key === "read" && last.end === undefined) last.end = since;
-      items.push({ key: "answer", icon: "answer", label: "Escrevendo a resposta", start: since, end: s.at });
+      items.push({ key: "answer", icon: "answer", label: t.writing, start: since, end: s.at });
     }
   });
 
   // Still running: show the model's current turn as an open row.
   if (thinkingSince !== null && finishedAt === null) {
-    items.push({ key: "think-open", icon: "read", label: "Analisando os resultados", start: thinkingSince });
+    items.push({ key: "think-open", icon: "read", label: t.thinking, start: thinkingSince });
   }
   if (finishedAt !== null) for (const it of items) it.end ??= finishedAt;
   return items;

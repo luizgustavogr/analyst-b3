@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.service import AgentResult, agent_events, run_agent
 from app.api.limits import limit_client
+from app.core.language import DEFAULT_LANGUAGE, Language
 from app.core.logging import get_logger
 from app.db.session import SessionLocal, get_db
 from app.llm import quota
@@ -34,6 +35,8 @@ class AskRequest(BaseModel):
         max_length=500,
         examples=["Qual foi o lucro líquido da Petrobras no 4T25?"],
     )
+    # The answer's language (the interface's); the filings searched stay in Portuguese.
+    language: Language = DEFAULT_LANGUAGE
 
 
 class UsageOut(BaseModel):
@@ -47,7 +50,7 @@ class UsageOut(BaseModel):
 @router.post("/ask", dependencies=[Depends(limit_client)])
 def ask(request: AskRequest, db: DbSession) -> AskResult:
     try:
-        return answer_question(db, request.question.strip())
+        return answer_question(db, request.question.strip(), language=request.language)
     except quota.QuotaExceeded as exc:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -78,7 +81,7 @@ def agent(request: AskRequest, db: DbSession) -> AgentResult:
     """Research agent: prices, multiples, calculations and multi-step questions.
     Costs 2 LLM calls on a typical question, at most AGENT_MAX_LLM_CALLS (4)."""
     try:
-        return run_agent(db, request.question.strip())
+        return run_agent(db, request.question.strip(), language=request.language)
     except quota.QuotaExceeded as exc:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -110,7 +113,7 @@ def agent_stream(request: AskRequest) -> StreamingResponse:
         # Its own session: the request's may be closed before the stream ends.
         with SessionLocal() as db:
             try:
-                for event in agent_events(db, question):
+                for event in agent_events(db, question, language=request.language):
                     if event["type"] == "answer":
                         yield _sse("answer", event["result"].model_dump(mode="json"))
                     else:

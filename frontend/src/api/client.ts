@@ -1,3 +1,4 @@
+import { getLang } from "../i18n";
 import { readAdminToken } from "../lib/adminToken";
 import type {
   AskResult,
@@ -95,7 +96,8 @@ export const forum = {
 };
 
 export const api = {
-  ask: (question: string) => post<AskResult>("/ask", { question }),
+  // Answers come in the interface language; the filings searched stay in Portuguese.
+  ask: (question: string) => post<AskResult>("/ask", { question, language: getLang() }),
   usage: () => request<Usage>("/usage"),
   summary: () => request<StatusCount[]>("/documents/summary"),
   sources: () => request<DataSources>("/sources"),

@@ -8,7 +8,9 @@ import { Legend, PipelineChart } from "../components/PipelineChart";
 import { Bone } from "../components/Skeleton";
 import { QuotaTile, StatTile } from "../components/StatTile";
 import { splitByType } from "../lib/pipeline";
-import { JOB_RESULT_LABELS, STATUS_LABELS, formatDate, formatDateTime } from "../lib/format";
+import { pick } from "../i18n";
+import { ops } from "../i18n/ops";
+import { docTypeLabel, jobResultLabels, statusLabels, formatDate, formatDateTime } from "../lib/format";
 
 const STATUSES: PanelStatus[] = [
   "pending",
@@ -21,17 +23,6 @@ const STATUSES: PanelStatus[] = [
   "archived",
 ];
 
-// What each column means, shown on hover.
-const STATUS_HINTS: Record<PanelStatus, string> = {
-  pending: "Listado na CVM, PDF ainda não baixado",
-  downloaded: "PDF guardado, esperando o parsing",
-  parsed: "Dividido em trechos, esperando os embeddings",
-  embedded: "Entra nas buscas das respostas",
-  failed: "Parou com erro: use Reprocessar falhas",
-  duplicate: "Mesmo arquivo de outro documento: não é processado de novo",
-  superseded: "Versão antiga, substituída por um reenvio à CVM: só a mais recente é lida",
-  archived: "Tipo guardado mas não processado (apresentações: muitos slides, pouco texto)",
-};
 
 /** The admin token lives in sessionStorage: it is gone when the tab closes. */
 function useAdminToken() {
@@ -61,7 +52,7 @@ function JobItem({ job }: { job: Job }) {
         <span className="text-xs text-muted">{job.payload.years?.join(", ")}</span>
         <span className={`ml-auto label inline-flex items-center gap-1.5 px-2 py-0.5 sm:ml-0 ${JOB_BADGE[job.status]}`}>
           {job.status === "running" && <span className="spinner !size-2.5" aria-hidden />}
-          {STATUS_LABELS[job.status] ?? job.status}
+          {statusLabels()[job.status] ?? job.status}
         </span>
       </div>
       {job.error ? (
@@ -69,11 +60,11 @@ function JobItem({ job }: { job: Job }) {
       ) : job.status === "failed" ? (
         // The API sends the error detail only with the admin token (it can name
         // internal hosts and tables).
-        <p className="text-xs text-muted">Detalhes do erro com o token de administrador.</p>
+        <p className="text-xs text-muted">{pick(ops).errorDetail}</p>
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {result.map(([k, v]) => (
-            <li key={k} className="tabular-nums">{`${JOB_RESULT_LABELS[k] ?? k}: ${v}`}</li>
+            <li key={k} className="tabular-nums">{`${jobResultLabels()[k] ?? k}: ${v}`}</li>
           ))}
         </ul>
       )}
@@ -84,40 +75,39 @@ function JobItem({ job }: { job: Job }) {
 const field =
   "mt-1 block w-full rounded-md border border-line-strong bg-panel p-2 text-ink transition-colors duration-150 focus:border-accent focus:outline-none";
 
-const SOURCE_STATUS: Record<SourceStatus, { label: string; icon: string; tone: string }> = {
-  ok: { label: "Em dia", icon: "●", tone: "text-pos" },
-  late: { label: "Atrasada", icon: "▲", tone: "text-danger" },
-  empty: { label: "Sem dados", icon: "○", tone: "text-muted" },
+const SOURCE_STATUS: Record<SourceStatus, { icon: string; tone: string }> = {
+  ok: { icon: "●", tone: "text-pos" },
+  late: { icon: "▲", tone: "text-danger" },
+  empty: { icon: "○", tone: "text-muted" },
 };
-
-function age(days: number): string {
-  return days === 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
-}
 
 function SourceRow({ s }: { s: DataSource }) {
   const st = SOURCE_STATUS[s.status];
+  const t = pick(ops);
+  // The API names sources in Portuguese; other languages map them by id.
+  const own = t.sources[s.id] ?? s;
   return (
     <li className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-center">
       <div>
-        <div className="text-sm text-ink">{s.name}</div>
-        <div className="text-xs text-muted">{s.provider}</div>
+        <div className="text-sm text-ink">{own.name}</div>
+        <div className="text-xs text-muted">{own.provider}</div>
       </div>
       <div className="text-sm">
         {s.latest ? (
           <>
             <span className="num text-ink">{formatDate(s.latest)}</span>{" "}
-            <span className="text-xs text-muted">· {age(s.age_days ?? 0)}</span>
+            <span className="text-xs text-muted">· {t.age(s.age_days ?? 0)}</span>
           </>
         ) : (
-          <span className="text-muted">nenhum dado</span>
+          <span className="text-muted">{t.noData}</span>
         )}
       </div>
-      <div className="text-xs text-muted" title={`Atrasada se o dado mais recente passar de ${s.max_age_days} dias`}>
-        {s.task} · tolera {s.max_age_days} {s.max_age_days === 1 ? "dia" : "dias"}
+      <div className="text-xs text-muted" title={t.lateIf(s.max_age_days)}>
+        {own.task} · {t.tolerates(s.max_age_days)}
       </div>
       <div className={`label flex items-center gap-1.5 ${st.tone}`}>
         <span aria-hidden>{st.icon}</span>
-        {st.label}
+        {t.sourceStatus[s.status]}
       </div>
     </li>
   );
@@ -127,20 +117,19 @@ function SourceRow({ s }: { s: DataSource }) {
 function SourcesSection() {
   const sources = useQuery({ queryKey: ["sources"], queryFn: api.sources });
   const late = sources.data?.sources.filter((s) => s.status !== "ok").length ?? 0;
+  const t = pick(ops);
   return (
     <section aria-labelledby="fontes">
       <h2 id="fontes" className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">
-        Saúde das coletas
+        {t.health}
       </h2>
       <p className="mt-1 text-sm text-muted">
-        A data do dado mais recente de cada fonte automática.{" "}
+        {t.healthLead}{" "}
         {sources.data &&
-          (late
-            ? `${late} ${late === 1 ? "fonte precisa" : "fontes precisam"} de atenção: veja os logs do worker-collect.`
-            : "Todas em dia.")}
+          (late ? t.needAttention(late) : t.allOk)}
       </p>
       {sources.isError && <ErrorMessage error={sources.error} />}
-      <ul className="card mt-4 divide-y divide-line" aria-label="Fontes">
+      <ul className="card mt-4 divide-y divide-line" aria-label={t.sourcesLabel}>
         {sources.isPending &&
           Array.from({ length: 4 }, (_, i) => (
             <li key={i} className="flex gap-6 px-4 py-4">
@@ -153,8 +142,7 @@ function SourcesSection() {
         ))}
       </ul>
       <p className="mt-3 text-xs text-muted">
-        Cada fonte tem sua tolerância: a B3 não abre em fins de semana e feriados, o FRED publica o Brent com dias de atraso,
-        Dalian para nos feriados chineses e o Copom se reúne a cada ~45 dias.
+        {t.tolerance}
       </p>
     </section>
   );
@@ -164,6 +152,7 @@ export function OpsPage() {
   const queryClient = useQueryClient();
   const [token, setToken] = useAdminToken();
   const [years, setYears] = useState(() => String(new Date().getFullYear()));
+  const t = pick(ops);
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: api.summary });
   const jobs = useQuery({
@@ -190,7 +179,7 @@ export function OpsPage() {
 
   const split = splitByType(summary.data ?? []);
   const totals = split.totals;
-  const types = split.types.map((t) => t.docType);
+  const types = split.types.map((row) => row.docType);
   const count = (type: string, status: string) =>
     summary.data?.find((r) => r.doc_type === type && r.status === status)?.count ?? 0;
 
@@ -198,11 +187,11 @@ export function OpsPage() {
     <div className="space-y-12">
       <section>
         <p className="label flex items-center gap-2">
-          <span className="text-pos">●</span> Pipeline de ingestão · CVM
+          <span className="text-pos">●</span> {t.eyebrow}
         </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">Operação</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[2rem]">{t.title}</h1>
         <p className="mt-1 text-sm text-muted">
-          Onde cada documento da CVM está no caminho até entrar nas buscas.
+          {t.lead}
         </p>
 
         {/* Headline numbers. */}
@@ -217,16 +206,16 @@ export function OpsPage() {
             ))
           ) : (
             <>
-              <StatTile label="Pesquisáveis" value={totals.searchable} note={`de ${totals.total} documentos coletados`} />
+              <StatTile label={t.searchable} value={totals.searchable} note={t.ofCollected(totals.total)} />
               <StatTile
-                label="Em andamento"
+                label={t.inProgress}
                 value={totals.progress}
-                note={totals.progress ? "ainda vão andar no pipeline" : "nada na fila"}
+                note={totals.progress ? t.stillMoving : t.emptyQueue}
               />
               <StatTile
-                label="Com falha"
+                label={t.failed}
                 value={totals.failed}
-                note={totals.failed ? "use Reprocessar falhas" : "nenhuma falha"}
+                note={totals.failed ? t.useRetry : t.noFailures}
                 alert={totals.failed > 0}
               />
               <QuotaTile />
@@ -236,7 +225,7 @@ export function OpsPage() {
 
         <div className="card mt-3 p-5">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="label text-ink">Etapas por tipo de documento</h2>
+            <h2 className="label text-ink">{t.byType}</h2>
             <Legend />
           </div>
           {summary.isPending ? (
@@ -253,27 +242,27 @@ export function OpsPage() {
           )}
         </div>
 
-        <h2 className="label mt-8 mb-3 text-ink">Por etapa</h2>
+        <h2 className="label mt-8 mb-3 text-ink">{t.byStage}</h2>
 
         {/* Wide screens: one table, a column per stage. */}
         <div className="card hidden overflow-x-auto sm:block">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted">
               <tr className="border-b border-line">
-                <th className="px-4 py-3 font-medium">Tipo</th>
+                <th className="px-4 py-3 font-medium">{t.type}</th>
                 {STATUSES.map((s) => (
-                  <th key={s} className="px-3 py-3 text-right font-medium" title={STATUS_HINTS[s]}>
-                    {STATUS_LABELS[s]}
+                  <th key={s} className="px-3 py-3 text-right font-medium" title={t.statusHints[s]}>
+                    {statusLabels()[s]}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {types.map((t) => (
-                <tr key={t} className="border-t border-line first:border-t-0">
-                  <td className="px-4 py-3 text-ink">{t}</td>
+              {types.map((type) => (
+                <tr key={type} className="border-t border-line first:border-t-0">
+                  <td className="px-4 py-3 text-ink">{docTypeLabel(type)}</td>
                   {STATUSES.map((s) => {
-                    const n = count(t, s);
+                    const n = count(type, s);
                     const tone =
                       !n ? "text-line-strong" : s === "failed" ? "font-semibold text-danger" : s === "embedded" ? "font-medium text-ink" : "text-muted";
                     return (
@@ -290,14 +279,14 @@ export function OpsPage() {
 
         {/* Phones: a card per type, only the stages that hold documents. */}
         <ul className="space-y-3 sm:hidden">
-          {types.map((t) => (
-            <li key={t} className="card p-4">
-              <div className="text-sm font-medium text-ink">{t}</div>
+          {types.map((type) => (
+            <li key={type} className="card p-4">
+              <div className="text-sm font-medium text-ink">{docTypeLabel(type)}</div>
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                {STATUSES.filter((s) => count(t, s)).map((s) => (
+                {STATUSES.filter((s) => count(type, s)).map((s) => (
                   <div key={s} className="contents">
-                    <dt className={s === "failed" ? "text-danger" : "text-muted"}>{STATUS_LABELS[s]}</dt>
-                    <dd className="num text-right text-ink">{count(t, s)}</dd>
+                    <dt className={s === "failed" ? "text-danger" : "text-muted"}>{statusLabels()[s]}</dt>
+                    <dd className="num text-right text-ink">{count(type, s)}</dd>
                   </div>
                 ))}
               </dl>
@@ -306,20 +295,19 @@ export function OpsPage() {
         </ul>
 
         <p className="mt-3 text-xs text-muted">
-          “Versão antiga” e “Só arquivado” ficam paradas de propósito; as etapas antes de
-          “Pesquisável” ainda vão andar.
-          <span className="hidden sm:inline"> Passe o mouse nos títulos para ver o que cada uma significa.</span>
+          {t.parkedNote}
+          <span className="hidden sm:inline">{t.hoverNote}</span>
         </p>
       </section>
 
       <SourcesSection />
 
       <section>
-        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">Ações</h2>
-        <p className="mt-1 text-sm text-muted">Pedem o ADMIN_TOKEN do .env, guardado só nesta aba.</p>
+        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">{t.actions}</h2>
+        <p className="mt-1 text-sm text-muted">{t.actionsLead}</p>
         <div className="card mt-4 space-y-4 p-5">
           <label className="block max-w-md text-sm text-muted">
-            Token de administrador
+            {t.token}
             <input
               type="password"
               value={token}
@@ -330,7 +318,7 @@ export function OpsPage() {
           </label>
           <div className="flex flex-wrap items-end gap-3">
             <label className="w-32 text-sm text-muted">
-              Anos
+              {t.years}
               <input value={years} onChange={(e) => setYears(e.target.value)} className={`${field} num`} />
             </label>
             <button
@@ -339,7 +327,7 @@ export function OpsPage() {
               onClick={() => ingest.mutate()}
               className="btn btn-dark"
             >
-              Coletar da CVM
+              {t.collect}
             </button>
             <button
               type="button"
@@ -347,24 +335,24 @@ export function OpsPage() {
               onClick={() => retry.mutate()}
               className="btn btn-secondary"
             >
-              Reprocessar falhas
+              {t.retry}
             </button>
           </div>
           {ingest.isError && <ErrorMessage error={ingest.error} />}
           {retry.isError && <ErrorMessage error={retry.error} />}
           {ingest.isSuccess && (
-            <p className="text-sm text-accent">Coleta enfileirada: acompanhe abaixo.</p>
+            <p className="text-sm text-accent">{t.queued}</p>
           )}
           {retry.data && (
             <p className="text-sm text-muted">
-              {retry.data.retried} reenviado(s), {retry.data.not_retryable} sem reprocessamento possível.
+              {t.retried(retry.data.retried, retry.data.not_retryable)}
             </p>
           )}
         </div>
       </section>
 
       <section>
-        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">Últimas coletas</h2>
+        <h2 className="label flex items-center gap-3 text-ink after:h-px after:flex-1 after:bg-line">{t.latestJobs}</h2>
         <ul className="card mt-4 divide-y divide-line">
           {jobs.isPending &&
             Array.from({ length: 3 }, (_, i) => (

@@ -3,6 +3,8 @@ import type { EventReaction, MarketNetwork, NetworkNode } from "../api/types";
 import { pct, signed } from "../lib/impact";
 import { communityColor, nodeLabel, nodeName, rhoOf, rhoText } from "../lib/network";
 import { useWidth } from "../lib/useWidth";
+import { pick } from "../i18n";
+import { network } from "../i18n/network";
 
 const PAD = { x: 34, y: 22 };
 
@@ -53,6 +55,7 @@ export function NetworkGraph({
   reactions?: Record<string, EventReaction> | null;
   onSelect: (code: string) => void;
 }) {
+  const t = pick(network).graph;
   const [hover, setHover] = useState<string | null>(null);
   const [box, W] = useWidth<HTMLDivElement>();
   const H = Math.round(Math.max(380, Math.min(600, W * 0.7)));
@@ -93,7 +96,7 @@ export function NetworkGraph({
         viewBox={`0 0 ${W} ${H}`}
         className="block h-auto w-full touch-manipulation"
         role="group"
-        aria-label={`Árvore geradora mínima de ${net.nodes.length} ativos`}
+        aria-label={t.label(net.nodes.length)}
         onMouseLeave={() => setHover(null)}
       >
         {net.edges.map((e) => {
@@ -137,7 +140,7 @@ export function NetworkGraph({
               role="button"
               aria-pressed={isSel}
               aria-label={`${n.code}${nodeName(n.code) ? `, ${nodeName(n.code)}` : ""}${
-                reaction ? `, reação ${pct(reaction.car)}` : ""
+                reaction ? `, ${t.reaction} ${pct(reaction.car)}` : ""
               }`}
               onMouseEnter={() => setHover(n.code)}
               onFocus={() => setHover(n.code)}
@@ -196,24 +199,24 @@ export function NetworkGraph({
             <div className="num mt-0.5 text-muted">
               {shownReaction ? (
                 <>
-                  reação <span className="font-semibold text-ink">{pct(shownReaction.car)}</span> · z{" "}
+                  {t.reaction} <span className="font-semibold text-ink">{pct(shownReaction.car)}</span> · z{" "}
                   {signed(shownReaction.z)}
                 </>
               ) : (
-                "sem histórico para medir"
+                t.noHistory
               )}
             </div>
           ) : pairWith !== null ? (
             <div className="num mt-0.5 text-muted">
-              ρ com {nodeLabel(selected!)} <span className="font-semibold text-ink">{rhoText(pairWith)}</span>
+              {t.rhoWith} {nodeLabel(selected!)} <span className="font-semibold text-ink">{rhoText(pairWith)}</span>
             </div>
           ) : shown.code === "BOVA11" ? (
             <div className="num mt-0.5 text-muted">
-              <span className="font-semibold text-ink">{shown.degree}</span> ligações na árvore
+              <span className="font-semibold text-ink">{shown.degree}</span> {t.treeLinks}
             </div>
           ) : (
             <div className="num mt-0.5 text-muted">
-              ρ com Ibovespa <span className="font-semibold text-ink">{rhoText(rhoOf(net, shown.code, "BOVA11"))}</span>
+              {t.rhoWith} Ibovespa <span className="font-semibold text-ink">{rhoText(rhoOf(net, shown.code, "BOVA11"))}</span>
             </div>
           )}
         </div>

@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.language import DEFAULT_LANGUAGE, Language, format_day
 from app.rag.query import Period, QuestionScope
 
 
@@ -36,26 +37,42 @@ class Fact:
         )
 
 
-def format_brl(value: Decimal) -> str:
+def format_brl(value: Decimal, language: Language = DEFAULT_LANGUAGE) -> str:
+    """R$ 15,60 bilhões in Portuguese, R$15.60 billion in English."""
     sign = "-" if value < 0 else ""
     amount = abs(value)
-    for size, unit in ((Decimal(10) ** 9, "bilhões"), (Decimal(10) ** 6, "milhões")):
+    units = (
+        ((Decimal(10) ** 9, "billion"), (Decimal(10) ** 6, "million"))
+        if language == "en"
+        else ((Decimal(10) ** 9, "bilhões"), (Decimal(10) ** 6, "milhões"))
+    )
+    currency = "R$" if language == "en" else "R$ "
+    for size, unit in units:
         if amount >= size:
-            number = f"{amount / size:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-            return f"{sign}R$ {number} {unit}"
-    return f"{sign}R$ {amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            return f"{sign}{currency}{_number(amount / size, language)} {unit}"
+    return f"{sign}{currency}{_number(amount, language)}"
 
 
-def _period_label(start: date | None, end: date, months: int | None) -> str:
+def _number(amount: Decimal, language: Language) -> str:
+    text = f"{amount:,.2f}"
+    return text if language == "en" else text.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _period_label(
+    start: date | None, end: date, months: int | None, language: Language = DEFAULT_LANGUAGE
+) -> str:
+    def day(d: date) -> str:
+        return format_day(d, language)
+
+    en = language == "en"
     if months is None:
-        return f"posição em {end:%d/%m/%Y}"
+        return f"position on {day(end)}" if en else f"posição em {day(end)}"
     if months == 3:
-        return (
-            f"{(end.month - 1) // 3 + 1}T{end.year % 100:02d} ({start:%d/%m/%Y} a {end:%d/%m/%Y})"
-        )
+        quarter = f"{(end.month - 1) // 3 + 1}{'Q' if en else 'T'}{end.year % 100:02d}"
+        return f"{quarter} ({day(start)} {'to' if en else 'a'} {day(end)})"
     if months == 12:
-        return f"ano de {end.year}"
-    return f"{months} meses até {end:%d/%m/%Y}"
+        return f"year {end.year}" if en else f"ano de {end.year}"
+    return f"{months} months to {day(end)}" if en else f"{months} meses até {day(end)}"
 
 
 def _period_end(db: Session, ticker: str, period: Period | None) -> date | None:
@@ -71,7 +88,7 @@ def _period_end(db: Session, ticker: str, period: Period | None) -> date | None:
     )
 
 
-def _company_facts(db: Session, scope: QuestionScope) -> list[Fact]:
+def _company_facts(db: Session, scope: QuestionScope, language: Language) -> list[Fact]:
     if not scope.ticker or not scope.metrics:
         return []
     period_end = _period_end(db, scope.ticker, scope.period)
@@ -106,12 +123,15 @@ def _company_facts(db: Session, scope: QuestionScope) -> list[Fact]:
             ticker=scope.ticker,
             metric=r.metric,
             description=r.description,
-            period_label=_period_label(r.period_start, r.period_end, r.months),
+            period_label=_period_label(r.period_start, r.period_end, r.months, language),
             value=r.value,
-            value_text=format_brl(r.value),
+            value_text=format_brl(r.value, language),
             source=(
-                f"{r.source_report_types} da CVM, consolidado, "
-                f"arquivo de referência {r.source_reference_date:%d/%m/%Y}"
+                f"CVM {r.source_report_types}, consolidated, "
+                f"reference file {format_day(r.source_reference_date, language)}"
+                if language == "en"
+                else f"{r.source_report_types} da CVM, consolidado, "
+                f"arquivo de referência {format_day(r.source_reference_date, language)}"
             ),
             derived=r.is_derived,
         )
@@ -119,11 +139,16 @@ def _company_facts(db: Session, scope: QuestionScope) -> list[Fact]:
     ]
 
 
-def find_facts(db: Session, scope: QuestionScope) -> list[Fact]:
-    """Facts for the company asked about, or for each company in a comparison."""
+def find_facts(
+    db: Session, scope: QuestionScope, language: Language = DEFAULT_LANGUAGE
+) -> list[Fact]:
+    """Facts for the company asked about, or for each company in a comparison, with
+    values and labels written in `language`."""
     tickers = scope.tickers if len(scope.tickers) > 1 else (scope.ticker,) if scope.ticker else ()
     facts = [
-        fact for t in tickers for fact in _company_facts(db, replace(scope, ticker=t, tickers=(t,)))
+        fact
+        for t in tickers
+        for fact in _company_facts(db, replace(scope, ticker=t, tickers=(t,)), language)
     ]
     # Ids must stay unique across companies: they are what the LLM cites.
     return [replace(f, id=f"F{i}") for i, f in enumerate(facts, start=1)]

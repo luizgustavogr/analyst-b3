@@ -1,4 +1,6 @@
 import type { PanelStatus, StatusCount } from "../api/types";
+import { pick } from "../i18n";
+import { common } from "../i18n/common";
 
 /**
  * The eight pipeline statuses folded into the four groups the panel charts: what is
@@ -6,12 +8,12 @@ import type { PanelStatus, StatusCount } from "../api/types";
  */
 export type StageGroup = "searchable" | "progress" | "parked" | "failed";
 
-export const GROUPS: { key: StageGroup; label: string; hint: string }[] = [
-  { key: "searchable", label: "Pesquisável", hint: "entra nas buscas das respostas" },
-  { key: "progress", label: "Em andamento", hint: "na fila, baixado ou processado" },
-  { key: "parked", label: "Parado de propósito", hint: "versão antiga, só arquivado ou duplicado" },
-  { key: "failed", label: "Com falha", hint: "parou com erro" },
-];
+const ORDER: StageGroup[] = ["searchable", "progress", "parked", "failed"];
+
+export function groups(): { key: StageGroup; label: string; hint: string }[] {
+  const t = pick(common).groups;
+  return ORDER.map((key) => ({ key, ...t[key] }));
+}
 
 const GROUP_OF: Record<PanelStatus, StageGroup> = {
   embedded: "searchable",
