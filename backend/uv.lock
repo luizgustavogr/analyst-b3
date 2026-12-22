@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -87,7 +87,7 @@ requires-dist = [
     { name = "sentry-sdk", specifier = ">=2.18" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "structlog", specifier = ">=24.4" },
-    { name = "tokenizers", specifier = ">=0.23" },
+    { name = "tokenizers", specifier = ">=1.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 

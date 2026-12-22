@@ -7,15 +7,15 @@ tokenizer is loaded (a small Rust library), not the model.
 
 from functools import lru_cache
 
-from tokenizers import Tokenizer
+from tokenizers import CompiledTokenizer, Tokenizer
 
 from app.core.config import get_settings
 
 
 @lru_cache
-def _tokenizer() -> Tokenizer:
+def _tokenizer() -> CompiledTokenizer:
     # Downloaded from the Hugging Face Hub on first use, then cached (HF_HOME volume).
-    return Tokenizer.from_pretrained(get_settings().embedding_model)
+    return Tokenizer.from_pretrained(get_settings().embedding_model).compile()
 
 
 def count_tokens(text: str) -> int:
