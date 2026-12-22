@@ -1,25 +1,26 @@
-# Weekly update pull requests, grouped so they don't flood the repository:
+# Monthly update pull requests (on the 1st), grouped so they don't flood the repository:
 # one PR per ecosystem for minor and patch updates; majors still come one by one,
 # since those are the ones that may need code changes. CI runs on each of them.
+# Vulnerabilities are not left for the month: the Security workflow audits every week.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /backend
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     groups:
       python:
         update-types: [minor, patch]
 
   - package-ecosystem: npm
     directory: /frontend
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     groups:
       npm:
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     groups:
       actions:
         patterns: ["*"]
@@ -27,7 +28,7 @@ updates:
   # Base images of both Dockerfiles (python, uv, node, nginx).
   - package-ecosystem: docker
     directories: [/backend, /frontend]
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     groups:
       docker:
         patterns: ["*"]
