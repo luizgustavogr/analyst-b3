@@ -16,7 +16,7 @@ from functools import lru_cache
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
-from tokenizers import Tokenizer
+from tokenizers import Padding, Tokenizer, Truncation
 
 from app.core.config import get_settings
 
@@ -28,10 +28,13 @@ class Encoder:
         self.model = model
         self.onnx_file = onnx_file
         self.batch_size = batch_size
-        self._tokenizer = Tokenizer.from_file(hf_hub_download(model, "onnx/tokenizer.json"))
-        self._tokenizer.enable_truncation(MAX_TOKENS)
-        pad_id = self._tokenizer.token_to_id("<pad>")
-        self._tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
+        tokenizer = Tokenizer.from_file(hf_hub_download(model, "onnx/tokenizer.json"))
+        tokenizer.truncation = Truncation(MAX_TOKENS)
+        # Settings live on Tokenizer; encoding happens on the compiled one, which
+        # is also where the vocabulary is looked up.
+        pad_id = tokenizer.compile().token_to_id("<pad>")
+        tokenizer.padding = Padding(pad_id=pad_id, pad_token="<pad>")
+        self._tokenizer = tokenizer.compile()
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads  # 0 = one per core
         self._session = ort.InferenceSession(
