@@ -3,6 +3,8 @@
 [![CI](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml/badge.svg)](https://github.com/luizgustavogr/analyst-b3/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7480.svg)](LICENSE)
 
+A RAG (retrieval-augmented generation) system for the Brazilian stock market.
+
 Ask in English or Portuguese about Petrobras, Vale, Itaú, WEG and Ambev, and get answers built only from
 the public filings those companies send to CVM, Brazil's securities regulator, with every
 number linked to its source: the exact page of the PDF, or the line of the financial
@@ -11,7 +13,7 @@ statements.
 ![The research agent answering whether Petrobras' P/E is above or below Vale's: each step is
 streamed live, and each citation in the answer jumps to its source](docs/images/agent.gif)
 
-- **Cited answers (`/ask`).** Hybrid search (vectors + full text) over the filings, plus exact
+- **RAG with cited answers (`/ask`).** Hybrid search (vectors + full text) over the filings, plus exact
   figures from the quarterly and annual statements. Each claim carries its source inline,
   `[F1]`, `[P2]`, and ids the model invents are dropped before you see them.
 - **A research agent (`/agent`).** For questions that need several steps: it picks its tools
